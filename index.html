@@ -1160,7 +1160,13 @@
     }
     .fb-tab:hover { color: var(--accent-deep); border-color: var(--line-strong); }
     .fb-tab.is-active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .fb-tools { display: flex; gap: 10px; align-items: center; }
+    .fb-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .fb-search input {
+      width: 180px; box-sizing: border-box; padding: 7px 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+      font: inherit; font-size: 13px; outline: none;
+    }
+    .fb-search input:focus { border-color: var(--accent); }
     .fb-sort {
       appearance: none; border: 1px solid var(--line); background: var(--surface);
       color: var(--ink); padding: 7px 30px 7px 12px; border-radius: 10px;
@@ -1178,7 +1184,7 @@
     }
     .fb-new:hover { background: var(--btn-bg-hover); }
     .fb-stats {
-      display: flex; gap: 20px; padding: 10px 20px; font-size: 13px;
+      display: flex; gap: 10px 20px; flex-wrap: wrap; padding: 10px 20px; font-size: 13px;
       color: var(--ink-faint); border-bottom: 1px solid var(--line);
     }
     .fb-stats b { color: var(--ink); font-weight: 600; }
@@ -1195,7 +1201,15 @@
     .fb-item:hover { background: var(--tint); }
     .fb-dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; }
     .fb-dot.open { background: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
+    .fb-dot.processing { background: #d89a32; box-shadow: 0 0 0 3px rgba(216, 154, 50, .13); }
     .fb-dot.closed { background: transparent; border: 2px solid var(--line-strong); }
+    .fb-dot.not_planned { background: var(--ink-faint); opacity: .55; }
+    .fb-status-label {
+      display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--tint);
+      color: var(--accent-deep); font-size: 11px; font-weight: 500; line-height: 1.6;
+    }
+    .fb-status-label.processing { background: rgba(216, 154, 50, .14); color: #a56b0b; }
+    .fb-status-label.not_planned { background: var(--paper); color: var(--ink-faint); }
     .fb-main { flex: 1 1 auto; min-width: 0; }
     .fb-title {
       margin: 0; font-size: 15px; color: var(--ink); font-weight: 600;
@@ -1289,6 +1303,18 @@
     .fb-detail-body h4:first-child { margin-top: 0; }
     .fb-detail-body p { margin: 0; white-space: pre-wrap; word-break: break-word; }
     .fb-detail-body img { max-width: 100%; border-radius: 8px; margin-top: 6px; display: block; }
+    .fb-image-preview { border: 0; padding: 0; background: none; cursor: zoom-in; max-width: 100%; }
+    .fb-image-preview:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+    .fb-lightbox[hidden] { display: none; }
+    .fb-lightbox { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .fb-lightbox-backdrop { position: absolute; inset: 0; background: rgba(5, 10, 7, .88); }
+    .fb-lightbox-card { position: relative; max-width: 94vw; max-height: 92vh; text-align: center; }
+    .fb-lightbox-card img { max-width: 94vw; max-height: 84vh; width: auto; height: auto; margin: 0 auto; border-radius: 8px; object-fit: contain; }
+    .fb-lightbox-card p { margin: 8px 0 0; color: #e9f0ea; font-size: 13px; word-break: break-word; }
+    .fb-lightbox-close {
+      position: absolute; right: 0; top: -42px; width: 34px; height: 34px; border: 1px solid rgba(255,255,255,.4);
+      border-radius: 50%; background: rgba(0,0,0,.35); color: #fff; font-size: 25px; line-height: 1; cursor: pointer;
+    }
     .fb-detail-body a { color: var(--accent-deep); }
     /* 维护者回复：沿用详情排版，左侧竖线区分于反馈正文 */
     .fb-reply { margin: 8px 0 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--line-strong); }
@@ -1326,6 +1352,12 @@
     .fb-detail-tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 500; margin-left: 8px; vertical-align: middle; }
     .fb-detail-tag.\问题 { background: rgba(214, 73, 73, .13); color: #d64949; }
     .fb-detail-tag.\建议 { background: rgba(73, 130, 214, .13); color: #4982d6; }
+    @media (max-width: 700px) {
+      .fb-tools { width: 100%; }
+      .fb-search { flex: 1 1 100%; }
+      .fb-search input { width: 100%; }
+      .fb-sort { max-width: 100%; }
+    }
     @media (max-width: 520px) { .fb-modal-card { width: 94vw; padding: 18px; } }
     /* 横屏 / 矮屏适配：高度不足时卡片可滚动，避免底部按钮被截断 */
     @media (orientation: landscape) and (max-height: 640px), (max-height: 520px) {
@@ -1613,6 +1645,20 @@
               <button type="button" class="fb-tab" data-filter="建议">建议</button>
             </div>
             <div class="fb-tools">
+              <label class="fb-search">
+                <span class="sr-only">搜索反馈</span>
+                <input type="search" id="fb-search" maxlength="80" placeholder="搜索标题、内容或昵称">
+              </label>
+              <select class="fb-sort" id="fb-status-filter" aria-label="处理状态筛选">
+                <option value="all">全部状态</option>
+                <option value="open">待处理</option>
+                <option value="processing">处理中</option>
+                <option value="completed">已完成</option>
+                <option value="not_planned">不予处理</option>
+              </select>
+              <select class="fb-sort" id="fb-project-filter" aria-label="使用项目筛选">
+                <option value="all">全部项目</option>
+              </select>
               <select class="fb-sort" id="fb-sort" aria-label="排序方式">
                 <option value="newest">最新提交</option>
                 <option value="oldest">最早提交</option>
@@ -2061,6 +2107,16 @@
     </div>
   </div>
 
+  <!-- 图片灯箱：从反馈详情打开，支持点击背景或 Escape 关闭 -->
+  <div class="fb-lightbox" id="fb-lightbox" hidden>
+    <div class="fb-lightbox-backdrop" data-close-lightbox></div>
+    <div class="fb-lightbox-card" role="dialog" aria-modal="true" aria-label="附件图片预览">
+      <button type="button" class="fb-lightbox-close" data-close-lightbox aria-label="关闭图片预览">×</button>
+      <img id="fb-lightbox-image" alt="">
+      <p id="fb-lightbox-caption"></p>
+    </div>
+  </div>
+
   <script>
   (function () {
     // ===== 反馈中心：GitHub Issues 共享存储，通过受限服务端代理访问 =====
@@ -2107,6 +2163,9 @@
         title: issue.title,
         type: type,
         status: issue.state, // open / closed
+        progress: issue.state === 'open'
+          ? (labels.indexOf('处理中') !== -1 ? 'processing' : 'open')
+          : (issue.state_reason === 'not_planned' ? 'not_planned' : 'completed'),
         stateReason: issue.state_reason || '',
         processing: labels.indexOf('处理中') !== -1,
         author: d.author || (issue.user && issue.user.login) || '匿名用户',
@@ -2152,7 +2211,7 @@
       });
     }
 
-    var state = { filter: 'all', sort: 'newest' };
+    var state = { filter: 'all', sort: 'newest', status: 'all', project: 'all', query: '' };
     var list = [], liked = loadLiked();
     var loaded = false, loadError = null;
 
@@ -2160,6 +2219,9 @@
     var statsEl = document.getElementById('fb-stats');
     var tabsEl = document.querySelector('.fb-tabs');
     var sortEl = document.getElementById('fb-sort');
+    var searchEl = document.getElementById('fb-search');
+    var statusFilterEl = document.getElementById('fb-status-filter');
+    var projectFilterEl = document.getElementById('fb-project-filter');
     var newBtn = document.getElementById('fb-new');
     var modal = document.getElementById('fb-modal');
     var form = document.getElementById('fb-form');
@@ -2178,6 +2240,10 @@
     var fileListEl = document.getElementById('fb-file-list');
     var detail = document.getElementById('fb-detail');
     var detailBody = document.getElementById('fb-detail-body');
+    var lightbox = document.getElementById('fb-lightbox');
+    var lightboxImage = document.getElementById('fb-lightbox-image');
+    var lightboxCaption = document.getElementById('fb-lightbox-caption');
+    var lightboxTrigger = null;
     var commentForm = document.getElementById('fb-comment-form');
     var commentAuthor = document.getElementById('fb-comment-author');
     var commentBody = document.getElementById('fb-comment-body');
@@ -2197,19 +2263,45 @@
       return max + 1;
     }
 
+    var STATUS_LABELS = { open: '待处理', processing: '处理中', completed: '已完成', not_planned: '不予处理' };
+
     function render() {
+      if (projectFilterEl) {
+        var projects = [];
+        list.forEach(function (it) {
+          if (it.project && projects.indexOf(it.project) === -1) projects.push(it.project);
+        });
+        projects.sort(function (a, b) { return a.localeCompare(b, 'zh-CN'); });
+        if (state.project !== 'all' && projects.indexOf(state.project) === -1) state.project = 'all';
+        projectFilterEl.innerHTML = '<option value="all">全部项目</option>' + projects.map(function (name) {
+          return '<option value="' + esc(name) + '">' + esc(name) + '</option>';
+        }).join('');
+        projectFilterEl.value = state.project;
+      }
+
       var items = list.slice();
       if (state.filter !== 'all') items = items.filter(function (it) { return it.type === state.filter; });
+      if (state.status !== 'all') items = items.filter(function (it) { return it.progress === state.status; });
+      if (state.project !== 'all') items = items.filter(function (it) { return it.project === state.project; });
+      if (state.query) {
+        items = items.filter(function (it) {
+          return [it.title, it.author, it.project, it.steps, it.expected, it.actual,
+            it.suggestion, it.reason].join(' ').toLowerCase().indexOf(state.query) !== -1;
+        });
+      }
       if (state.sort === 'newest') items.sort(function (a, b) { return b.createdAt - a.createdAt; });
       else if (state.sort === 'oldest') items.sort(function (a, b) { return a.createdAt - b.createdAt; });
       else if (state.sort === 'likes') items.sort(function (a, b) { return b.likes - a.likes || b.createdAt - a.createdAt; });
 
-      var open = list.filter(function (i) { return i.status === 'open'; }).length;
-      var closed = list.filter(function (i) { return i.status === 'closed'; }).length;
+      function statusCount(status) {
+        return list.filter(function (it) { return it.progress === status; }).length;
+      }
       statsEl.innerHTML =
-        '<span><i class="dot" style="background:var(--accent)"></i><b>' + open + '</b> 进行中</span>' +
-        '<span><i class="dot" style="background:var(--line-strong)"></i><b>' + closed + '</b> 已关闭</span>' +
-        '<span><b>' + list.length + '</b> 全部</span>';
+        '<span><b>' + statusCount('open') + '</b> 待处理</span>' +
+        '<span><b>' + statusCount('processing') + '</b> 处理中</span>' +
+        '<span><b>' + statusCount('completed') + '</b> 已完成</span>' +
+        '<span><b>' + statusCount('not_planned') + '</b> 不予处理</span>' +
+        '<span><b>' + items.length + '</b> / ' + list.length + ' 条结果</span>';
 
       if (!items.length) {
         var tip = '暂无相关反馈，点击右上角「新建反馈」来说点什么吧。';
@@ -2221,11 +2313,12 @@
       listEl.innerHTML = items.map(function (it) {
         var isLiked = liked.indexOf(it.id) !== -1;
         return '<li class="fb-item" data-id="' + it.id + '">' +
-          '<span class="fb-dot ' + (it.status === 'open' ? 'open' : 'closed') + '" aria-hidden="true"></span>' +
+          '<span class="fb-dot ' + (it.progress === 'open' || it.progress === 'processing' ? it.progress : (it.progress === 'not_planned' ? 'not_planned' : 'closed')) + '" aria-hidden="true"></span>' +
           '<div class="fb-main">' +
             '<div class="fb-title">' +
               '<span class="fb-title-text">' + esc(it.title) + '</span>' +
               '<span class="fb-tag ' + it.type + '">' + it.type + '</span>' +
+              '<span class="fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span>' +
               (it.replied ? '<span class="fb-replied">维护者已修复</span>' : '') +
             '</div>' +
             '<div class="fb-meta">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' 提交于 ' + timeAgo(it.createdAt) +
@@ -2255,6 +2348,11 @@
       render();
     });
     if (sortEl) sortEl.addEventListener('change', function () { state.sort = sortEl.value; render(); });
+    if (searchEl) searchEl.addEventListener('input', function () {
+      state.query = searchEl.value.trim().toLowerCase(); render();
+    });
+    if (statusFilterEl) statusFilterEl.addEventListener('change', function () { state.status = statusFilterEl.value; render(); });
+    if (projectFilterEl) projectFilterEl.addEventListener('change', function () { state.project = projectFilterEl.value; render(); });
 
     // 点赞（GitHub +1 reaction，共享计数） / 查看详情（事件委托）
     if (listEl) listEl.addEventListener('click', async function (e) {
@@ -2377,7 +2475,8 @@
       currentDetailId = id;
       if (commentAuthor && !commentAuthor.value) commentAuthor.value = loadAuthor();
       var seq = ++detailSeq;
-      var html = '<h4>' + esc(it.title) + '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span></h4>';
+      var html = '<h4>' + esc(it.title) + '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span>' +
+        '<span class="fb-detail-tag fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span></h4>';
       html += '<p style="color:var(--ink-faint)">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' · 提交于 ' + timeAgo(it.createdAt) + '</p>';
       if (it.project) html += '<h4>使用项目</h4><p>' + esc(it.project) + '</p>';
       if (it.type === '问题') {
@@ -2394,7 +2493,8 @@
         html += '<h4>附件</h4>';
         it.attachments.forEach(function (f) {
           if (/^image\//.test(f.type || '')) {
-            html += '<p><img src="' + esc(f.url) + '" alt="' + esc(f.name) + '" style="max-width:100%;border-radius:8px"></p>';
+            html += '<p><button type="button" class="fb-image-preview" data-lightbox-src="' + esc(f.url) + '" data-lightbox-caption="' + esc(f.name) + '">' +
+              '<img src="' + esc(f.url) + '" alt="' + esc(f.name) + '" loading="lazy"></button></p>';
           } else {
             html += '<p><a href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a></p>';
           }
@@ -2500,6 +2600,31 @@
       }
     });
 
+    function openLightbox(trigger) {
+      if (!lightbox || !lightboxImage) return;
+      lightboxTrigger = trigger;
+      lightboxImage.src = trigger.getAttribute('data-lightbox-src') || '';
+      lightboxImage.alt = trigger.getAttribute('data-lightbox-caption') || '附件图片';
+      if (lightboxCaption) lightboxCaption.textContent = lightboxImage.alt;
+      lightbox.hidden = false;
+      var close = lightbox.querySelector('.fb-lightbox-close');
+      if (close) close.focus();
+    }
+    function closeLightbox() {
+      if (!lightbox || lightbox.hidden) return;
+      lightbox.hidden = true;
+      if (lightboxImage) lightboxImage.src = '';
+      if (lightboxTrigger && document.contains(lightboxTrigger)) lightboxTrigger.focus();
+      lightboxTrigger = null;
+    }
+    if (detailBody) detailBody.addEventListener('click', function (e) {
+      var trigger = e.target.closest('[data-lightbox-src]');
+      if (trigger) openLightbox(trigger);
+    });
+    if (lightbox) lightbox.addEventListener('click', function (e) {
+      if (e.target.hasAttribute('data-close-lightbox')) closeLightbox();
+    });
+
     function closeDetail() { if (detail) detail.hidden = true; }
 
     // 事件绑定
@@ -2516,7 +2641,8 @@
     });
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      if (detail && !detail.hidden) closeDetail();
+      if (lightbox && !lightbox.hidden) closeLightbox();
+      else if (detail && !detail.hidden) closeDetail();
       else if (modal && !modal.hidden) closeModal();
     });
 
@@ -2586,8 +2712,11 @@
         saveAuthor(author);
         list.unshift(issueToItem(issue)); // 乐观插入，提交后立即可见
         closeModal();
-        state.filter = 'all'; state.sort = 'newest';
+        state.filter = 'all'; state.sort = 'newest'; state.status = 'all'; state.project = 'all'; state.query = '';
         if (sortEl) sortEl.value = 'newest';
+        if (searchEl) searchEl.value = '';
+        if (statusFilterEl) statusFilterEl.value = 'all';
+        if (projectFilterEl) projectFilterEl.value = 'all';
         if (tabsEl) Array.prototype.forEach.call(tabsEl.querySelectorAll('.fb-tab'), function (b) {
           b.classList.toggle('is-active', b.getAttribute('data-filter') === 'all');
         });
