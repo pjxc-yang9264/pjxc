@@ -1435,8 +1435,7 @@
   <footer class="site-footer">
     <div class="wrap footer-inner">
       <p>© <span id="year">2025</span> 破界新程工作室 · 保留所有权利</p>
-      <p>累计访问 <span id="visit-count" class="visit-count" aria-label="累计访问次数">…</span> 次</p>
-      <p>您的ID <span id="visitor-id" class="visit-count" aria-label="您的访客ID">…</span></p>
+      <p>累计访问 <span id="vercount_value_site_pv" class="visit-count" aria-label="累计访问次数">加载中…</span> 次</p>
       <p>PoJie Studio</p>
     </div>
   </footer>
@@ -1727,100 +1726,7 @@
       });
     });
 
-    // 11) 累计访问次数：优先取远端全局累计（跨所有访客），失败回退到本地缓存，
-    //     保证页面始终显示一个数字，不因网络/服务异常而空白或中断脚本。
-    var visitEl = document.getElementById('visit-count');
-    if (visitEl) {
-      // —— 可替换配置：换自建接口时只改这一处 ——
-      var VISIT_NS = 'pojie-studio';                 // 命名空间（建议改成你的站点标识）
-      var VISIT_KEY_NAME = 'homepage';               // 计数器 key
-      var VISIT_ENDPOINT =
-        'https://tallywire.cronpulse.workers.dev/hit/' + VISIT_NS + '/' + VISIT_KEY_NAME;
-      var VISIT_CACHE = 'pojie_visit_count_cache';   // localStorage 缓存键
-
-      function renderVisit(n) {
-        visitEl.textContent = (n || 0).toLocaleString('zh-CN');
-      }
-
-      // 先读本地缓存并立即渲染，避免首屏空白/闪烁
-      var visitCached = 0;
-      try { visitCached = parseInt(localStorage.getItem(VISIT_CACHE), 10) || 0; } catch (e) {}
-      renderVisit(visitCached);
-
-      // 远端不可用时的降级：已有缓存则保持显示；首次无缓存则本地记 1
-      function fallBackToLocal() {
-        var local = visitCached > 0 ? visitCached : 1;
-        renderVisit(local);
-        if (visitCached === 0) {
-          try { localStorage.setItem(VISIT_CACHE, '1'); } catch (e) {}
-        }
-      }
-
-      if (window.fetch) {
-        fetch(VISIT_ENDPOINT, { method: 'GET', mode: 'cors', cache: 'no-store' })
-          .then(function (res) { return res.ok ? res.json() : null; })
-          .then(function (data) {
-            if (data && typeof data.value === 'number') {
-              renderVisit(data.value);
-              try { localStorage.setItem(VISIT_CACHE, String(data.value)); } catch (e) {}
-            } else {
-              fallBackToLocal();
-            }
-          })
-          .catch(fallBackToLocal);
-      } else {
-        fallBackToLocal();
-      }
-    }
-
-    // 12) 访客ID：按访问顺序分配，第几个访问 ID 就是几（第1人=1，第2人=2……）。
-    //     序号由服务端原子计数器分配（并发安全、绝不重号），存入 localStorage，回访复用同一ID。
-    var visitorEl = document.getElementById('visitor-id');
-    if (visitorEl) {
-      // —— 可替换配置：换自建接口时只改这一处 ——
-      var VID_BASE = 'https://tallywire.cronpulse.workers.dev';
-      var VID_NS = 'pojie-studio';
-      var VID_KEY = 'visitor-seq';       // 原子计数器：仅新访客首次访问时 +1（第1人=1，第2人=2……）
-      var VID_STORE = 'pojie_visitor_id';
-      var VID_RETRY = 2;
-
-      function renderId(text) { visitorEl.textContent = text; }
-
-      // 1) 回访复用：本地已有 ID 则直接展示（同一用户每次打开都一样）
-      var savedId = '';
-      try { savedId = localStorage.getItem(VID_STORE) || ''; } catch (e) {}
-
-      if (savedId) {
-        renderId(savedId);
-      } else {
-        // 2) 新访客：向服务端原子计数器取下一个序号作为 ID
-        renderId('获取中…');
-        var vAttempts = 0;
-
-        function assignId() {
-          if (!window.fetch) { renderId('暂不支持'); return; }
-          var url = VID_BASE + '/hit/' + VID_NS + '/' + VID_KEY;
-          fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' })
-            .then(function (res) { return res.ok ? res.json() : null; })
-            .then(function (data) {
-              if (data && typeof data.value === 'number' && data.value > 0) {
-                var id = String(data.value);   // 第几个访问，ID 就是几
-                try { localStorage.setItem(VID_STORE, id); } catch (e) {}
-                renderId(id);
-              } else {
-                retryAssign();
-              }
-            })
-            .catch(retryAssign);
-        }
-        function retryAssign() {
-          vAttempts += 1;
-          if (vAttempts < VID_RETRY) { setTimeout(assignId, 1200); }
-          else { renderId('获取失败，请刷新重试'); } // 不落地，联网刷新后重新获取正确序号
-        }
-        assignId();
-      }
-    }
   </script>
+  <script defer src="https://events.vercount.one/js"></script>
 </body>
 </html>
