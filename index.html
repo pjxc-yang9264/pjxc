@@ -2016,18 +2016,9 @@
 
   <script>
   (function () {
-    // ===== 反馈中心：数据存储在 GitHub Issues（公开仓库，所有人可见）=====
-    // 需要一个 GitHub fine-grained PAT：
-    //   生成地址 https://github.com/settings/tokens?type=beta
-    //   Repository access → Only select repositories → pjxc-yang9264/pjxc
-    //   Permissions → Issues: Read and write；Contents: Read and write（用于上传附件）
-    //   生成后把 token 粘贴到下面 GITHUB_TOKEN
-    var OWNER = 'pjxc-yang9264';
-    var REPO = 'pjxc';
-    var GITHUB_TOKEN = 'github_pat_' + '11CW7OH5Y0eh6ESTVS9U90_DQfIuG5pMbXYWiDsoNx7hlnb0bEmdsR3jbJUfqmNMerZSMGVKNCHs2HUTfd';
-    var FEEDBACK_LABEL = 'feedback';
-    var ASSET_DIR = 'feedback-assets';
-    var API_BASE = 'https://api.github.com';
+    // ===== 反馈中心：GitHub Issues 共享存储，通过受限服务端代理访问 =====
+    // GitHub Token 仅保存在代理服务端环境变量中，前端不包含任何凭证。
+    var API_BASE = 'https://37nx7ioyy86jfc31uen.traesite.cn';
 
     var LIKE_KEY = 'pojie_feedback_likes';    // 本地记录已点赞的 issue 号
     var AUTHOR_KEY = 'pojie_feedback_author'; // 本地记住昵称
@@ -2037,17 +2028,11 @@
     function loadAuthor() { try { return localStorage.getItem(AUTHOR_KEY) || ''; } catch (e) { return ''; } }
     function saveAuthor(v) { try { localStorage.setItem(AUTHOR_KEY, v); } catch (e) {} }
 
-    function ghHeaders() {
-      return {
-        'Accept': 'application/vnd.github+json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + GITHUB_TOKEN,
-        'User-Agent': 'pjxc-feedback'
-      };
-    }
-    async function gh(method, path, body) {
+    async function api(method, path, body) {
       var res = await fetch(API_BASE + path, {
-        method: method, headers: ghHeaders(), body: body ? JSON.stringify(body) : undefined
+        method: method,
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
       });
       if (res.status === 204) return null;
       var data = null;
@@ -2085,8 +2070,7 @@
     async function loadList() {
       loadError = null;
       try {
-        var issues = await gh('GET', '/repos/' + OWNER + '/' + REPO + '/issues?labels=' +
-          encodeURIComponent(FEEDBACK_LABEL) + '&state=all&per_page=100&sort=created&direction=desc');
+        var issues = await api('GET', '/api/feedback');
         list = (issues || []).filter(function (i) { return !i.pull_request; }).map(issueToItem);
       } catch (e) {
         loadError = e.message;
@@ -2166,7 +2150,7 @@
       if (!items.length) {
         var tip = '暂无相关反馈，点击右上角「新建反馈」来说点什么吧。';
         if (!loaded) tip = '加载中…';
-        else if (loadError) tip = '加载失败：' + loadError + '（请检查网络或 GitHub Token 配置）';
+        else if (loadError) tip = '加载失败：' + loadError + '（请检查网络或反馈服务配置）';
         listEl.innerHTML = '<li class="fb-empty">' + esc(tip) + '</li>';
         return;
       }
@@ -2220,7 +2204,7 @@
         if (!it) return;
         liked.push(id); saveLiked(liked); it.likes += 1; render(); // 乐观更新
         try {
-          await gh('POST', '/repos/' + OWNER + '/' + REPO + '/issues/' + id + '/reactions', { content: '+1' });
+          await api('POST', '/api/feedback/' + id + '/reactions', { content: '+1' });
         } catch (err) {
           var i2 = liked.indexOf(id); if (i2 !== -1) liked.splice(i2, 1);
           saveLiked(liked); it.likes = Math.max(0, it.likes - 1); render();
@@ -2321,7 +2305,7 @@
       var box = document.getElementById('fb-detail-replies');
       if (!box) return;
       try {
-        var cs = await gh('GET', '/repos/' + OWNER + '/' + REPO + '/issues/' + id + '/comments?per_page=100');
+        var cs = await api('GET', '/api/feedback/' + id + '/comments');
         if (seq !== detailSeq) return; // 用户已切换到别的详情
         if (!cs || !cs.length) { box.innerHTML = ''; return; }
         box.innerHTML = '<h4>维护者回复</h4>' + cs.map(function (c) {
@@ -2378,41 +2362,11 @@
       fileInput.value = '';
     });
 
-    // 把附件上传到仓库 feedback-assets/ 目录，返回可公开访问的 raw URL
+    // 通过受限代理上传附件，服务端校验类型、大小并写入仓库
     async function uploadAttachment(file) {
-      var b64 = (file.dataUrl || '').split(',')[1] || '';
-      var safeName = String(file.name).replace(/[^\w.\-]+/g, '_').slice(0, 60) || 'file';
-      var path = ASSET_DIR + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '_' + safeName;
-      var r = await gh('PUT', '/repos/' + OWNER + '/' + REPO + '/contents/' + encodeURIComponent(path), {
-        message: '反馈附件：' + file.name,
-        content: b64
+      return await api('POST', '/api/assets', {
+        name: file.name, type: file.type || '', dataUrl: file.dataUrl
       });
-      return { name: file.name, type: file.type || '', url: r.content.download_url };
-    }
-    function buildBody(type, data) {
-      var md = '';
-      if (data.project) md += '**使用项目：** ' + data.project + '\n\n';
-      md += '**提交者：** ' + (data.author || '匿名用户') + '\n\n';
-      if (type === '问题') {
-        if (data.steps) md += '**复现步骤**\n' + data.steps + '\n\n';
-        if (data.expected) md += '**期望结果**\n' + data.expected + '\n\n';
-        if (data.actual) md += '**实际结果**\n' + data.actual + '\n\n';
-        if (data.frequency) md += '**出现频率：** ' + data.frequency + '\n\n';
-        if (data.env) md += '**运行环境：** ' + data.env + '\n\n';
-      } else {
-        if (data.suggestion) md += '**期望的内容**\n' + data.suggestion + '\n\n';
-        if (data.reason) md += '**缘由**\n' + data.reason + '\n\n';
-      }
-      if (data.attachments && data.attachments.length) {
-        md += '**附件**\n';
-        data.attachments.forEach(function (f) {
-          if (/^image\//.test(f.type || '')) md += '![ ' + f.name + '](' + f.url + ')\n';
-          else md += '- [' + f.name + '](' + f.url + ')\n';
-        });
-        md += '\n';
-      }
-      md += '<!--feedback-data:' + JSON.stringify(data) + '-->';
-      return md;
     }
 
     if (form) form.addEventListener('submit', async function (e) {
@@ -2443,9 +2397,9 @@
           data.suggestion = (suggestionInput.value || '').trim();
           data.reason = (reasonInput.value || '').trim();
         }
-        // 3. 创建 GitHub issue（带 feedback + 类型 标签）
-        var issue = await gh('POST', '/repos/' + OWNER + '/' + REPO + '/issues', {
-          title: title, body: buildBody(type, data), labels: [FEEDBACK_LABEL, type]
+        // 3. 通过代理创建反馈，标签与正文由服务端统一生成
+        var issue = await api('POST', '/api/feedback', {
+          title: title, type: type, data: data
         });
         saveAuthor(author);
         list.unshift(issueToItem(issue)); // 乐观插入，提交后立即可见

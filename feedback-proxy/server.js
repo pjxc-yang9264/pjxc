@@ -1,0 +1,312 @@
+'use strict';
+
+const http = require('node:http');
+const crypto = require('node:crypto');
+
+const DEFAULT_ORIGINS = [
+  'https://pjxc-yang9264.github.io',
+  'http://localhost:8123',
+  'http://127.0.0.1:8123'
+];
+const MAX_JSON_BYTES = 64 * 1024;
+const MAX_ASSET_JSON_BYTES = 15 * 1024 * 1024;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_ATTACHMENTS = 6;
+const ALLOWED_TYPES = new Set(['问题', '建议']);
+const ALLOWED_FILE_TYPES = new Set([
+  'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+  'application/pdf', 'text/plain', 'application/zip'
+]);
+const buckets = new Map();
+
+function text(value, max) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function envOrigins(env) {
+  return text(env.ALLOWED_ORIGINS, 4096)
+    ? env.ALLOWED_ORIGINS.split(',').map(v => v.trim()).filter(Boolean)
+    : DEFAULT_ORIGINS;
+}
+
+function corsHeaders(req, env) {
+  const origin = req.headers.origin;
+  const allowed = envOrigins(env);
+  const headers = {
+    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin'
+  };
+  if (origin && allowed.includes(origin)) headers['Access-Control-Allow-Origin'] = origin;
+  return headers;
+}
+
+function send(res, status, data, headers = {}) {
+  const body = data === null ? '' : JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...headers
+  });
+  res.end(body);
+}
+
+function fail(res, status, message, headers) {
+  send(res, status, { message }, headers);
+}
+
+async function readJson(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) {
+      const err = new Error('请求内容过大');
+      err.status = 413;
+      throw err;
+    }
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch (_) {
+    const err = new Error('请求 JSON 格式错误');
+    err.status = 400;
+    throw err;
+  }
+}
+
+function clientIp(req) {
+  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
+    .split(',')[0].trim();
+}
+
+function rateLimit(req, kind) {
+  const write = kind === 'write';
+  const windowMs = write ? 10 * 60 * 1000 : 60 * 1000;
+  const max = write ? 20 : 120;
+  const key = `${kind}:${clientIp(req)}`;
+  const now = Date.now();
+  let bucket = buckets.get(key);
+  if (!bucket || now - bucket.start >= windowMs) bucket = { start: now, count: 0 };
+  bucket.count += 1;
+  buckets.set(key, bucket);
+  if (buckets.size > 5000) {
+    for (const [k, v] of buckets) if (now - v.start >= windowMs) buckets.delete(k);
+  }
+  return bucket.count <= max;
+}
+
+async function gh(env, method, path, body) {
+  if (!env.GITHUB_TOKEN) {
+    const err = new Error('服务端尚未配置 GitHub Token');
+    err.status = 503;
+    throw err;
+  }
+  const owner = env.GITHUB_OWNER || 'pjxc-yang9264';
+  const repo = env.GITHUB_REPO || 'pjxc';
+  const response = await fetch(`https://api.github.com/repos/${owner}/${repo}${path}`, {
+    method,
+    headers: {
+      'Accept': 'application/vnd.github+json',
+      'Authorization': `Bearer ${env.GITHUB_TOKEN}`,
+      'User-Agent': 'pjxc-feedback-proxy',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(30000)
+  });
+  let data = null;
+  if (response.status !== 204) {
+    try { data = await response.json(); } catch (_) {}
+  }
+  if (!response.ok) {
+    const err = new Error((data && data.message) || `GitHub API HTTP ${response.status}`);
+    err.status = response.status >= 400 && response.status < 500 ? response.status : 502;
+    throw err;
+  }
+  return data;
+}
+
+async function feedbackIssue(env, id) {
+  if (!Number.isInteger(id) || id < 1) {
+    const err = new Error('反馈编号无效');
+    err.status = 400;
+    throw err;
+  }
+  const issue = await gh(env, 'GET', `/issues/${id}`);
+  if (issue.pull_request || !(issue.labels || []).some(l => l.name === 'feedback')) {
+    const err = new Error('反馈不存在');
+    err.status = 404;
+    throw err;
+  }
+  return issue;
+}
+
+function buildBody(type, data) {
+  let md = '';
+  if (data.project) md += `**使用项目：** ${data.project}\n\n`;
+  md += `**提交者：** ${data.author || '匿名用户'}\n\n`;
+  if (type === '问题') {
+    if (data.steps) md += `**复现步骤**\n${data.steps}\n\n`;
+    if (data.expected) md += `**期望结果**\n${data.expected}\n\n`;
+    if (data.actual) md += `**实际结果**\n${data.actual}\n\n`;
+    if (data.frequency) md += `**出现频率：** ${data.frequency}\n\n`;
+    if (data.env) md += `**运行环境：** ${data.env}\n\n`;
+  } else {
+    if (data.suggestion) md += `**期望的内容**\n${data.suggestion}\n\n`;
+    if (data.reason) md += `**缘由**\n${data.reason}\n\n`;
+  }
+  if (data.attachments.length) {
+    md += '**附件**\n';
+    for (const f of data.attachments) {
+      if (f.type.startsWith('image/')) md += `![ ${f.name}](${f.url})\n`;
+      else md += `- [${f.name}](${f.url})\n`;
+    }
+    md += '\n';
+  }
+  return `${md}<!--feedback-data:${JSON.stringify(data)}-->`;
+}
+
+function cleanFeedbackInput(input, env) {
+  const title = text(input.title, 120);
+  const type = text(input.type, 8);
+  if (!title) {
+    const err = new Error('标题不能为空');
+    err.status = 400;
+    throw err;
+  }
+  if (!ALLOWED_TYPES.has(type)) {
+    const err = new Error('反馈类型无效');
+    err.status = 400;
+    throw err;
+  }
+  const raw = input.data && typeof input.data === 'object' ? input.data : {};
+  const attachments = Array.isArray(raw.attachments) ? raw.attachments.slice(0, MAX_ATTACHMENTS) : [];
+  const cleanAttachments = attachments.map(f => {
+    const name = text(f.name, 120);
+    const type = text(f.type, 80);
+    const url = text(f.url, 1000);
+    const prefix = `https://raw.githubusercontent.com/${env.GITHUB_OWNER || 'pjxc-yang9264'}/${env.GITHUB_REPO || 'pjxc'}/`;
+    if (!name || !ALLOWED_FILE_TYPES.has(type) || !url.startsWith(prefix)) {
+      const err = new Error('附件信息无效');
+      err.status = 400;
+      throw err;
+    }
+    return { name, type, url };
+  });
+  const data = {
+    author: text(raw.author, 40) || '匿名用户',
+    project: text(raw.project, 80),
+    attachments: cleanAttachments
+  };
+  if (type === '问题') {
+    data.steps = text(raw.steps, 5000);
+    data.expected = text(raw.expected, 5000);
+    data.actual = text(raw.actual, 5000);
+    data.frequency = text(raw.frequency, 20) || '每次';
+    data.env = text(raw.env, 200);
+  } else {
+    data.suggestion = text(raw.suggestion, 8000);
+    data.reason = text(raw.reason, 5000);
+  }
+  return { title, type, data };
+}
+
+async function route(req, res, env) {
+  const headers = corsHeaders(req, env);
+  if (req.method === 'OPTIONS') return send(res, 204, null, headers);
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/healthz' && req.method === 'GET') {
+    return send(res, 200, { ok: true }, headers);
+  }
+  if (!url.pathname.startsWith('/api/')) return fail(res, 404, '接口不存在', headers);
+
+  if (!rateLimit(req, req.method === 'GET' ? 'read' : 'write')) {
+    return fail(res, 429, '请求过于频繁，请稍后再试', headers);
+  }
+
+  if (url.pathname === '/api/feedback' && req.method === 'GET') {
+    const issues = await gh(env, 'GET', '/issues?labels=feedback&state=all&per_page=100&sort=created&direction=desc');
+    return send(res, 200, issues.filter(i => !i.pull_request), headers);
+  }
+
+  if (url.pathname === '/api/feedback' && req.method === 'POST') {
+    const input = cleanFeedbackInput(await readJson(req, MAX_JSON_BYTES), env);
+    const issue = await gh(env, 'POST', '/issues', {
+      title: input.title,
+      body: buildBody(input.type, input.data),
+      labels: ['feedback', input.type]
+    });
+    return send(res, 201, issue, headers);
+  }
+
+  if (url.pathname === '/api/assets' && req.method === 'POST') {
+    const input = await readJson(req, MAX_ASSET_JSON_BYTES);
+    const name = text(input.name, 120);
+    const type = text(input.type, 80);
+    const dataUrl = typeof input.dataUrl === 'string' ? input.dataUrl : '';
+    const match = /^data:([^;]+);base64,([A-Za-z0-9+/=\r\n]+)$/.exec(dataUrl);
+    if (!name || !ALLOWED_FILE_TYPES.has(type) || !match || match[1] !== type) {
+      return fail(res, 400, '附件格式不受支持', headers);
+    }
+    const buffer = Buffer.from(match[2], 'base64');
+    if (!buffer.length || buffer.length > MAX_FILE_BYTES) {
+      return fail(res, 413, '附件为空或超过 10MB', headers);
+    }
+    const safeName = name.replace(/[^\w.\-]+/g, '_').slice(0, 60) || 'file';
+    const path = `feedback-assets/${Date.now()}_${crypto.randomBytes(3).toString('hex')}_${safeName}`;
+    const result = await gh(env, 'PUT', `/contents/${encodeURIComponent(path)}`, {
+      message: `反馈附件：${name}`,
+      content: buffer.toString('base64')
+    });
+    return send(res, 201, { name, type, url: result.content.download_url }, headers);
+  }
+
+  let match = /^\/api\/feedback\/(\d+)\/comments$/.exec(url.pathname);
+  if (match && req.method === 'GET') {
+    const id = Number(match[1]);
+    await feedbackIssue(env, id);
+    const comments = await gh(env, 'GET', `/issues/${id}/comments?per_page=100`);
+    return send(res, 200, comments, headers);
+  }
+
+  match = /^\/api\/feedback\/(\d+)\/reactions$/.exec(url.pathname);
+  if (match && req.method === 'POST') {
+    const id = Number(match[1]);
+    await feedbackIssue(env, id);
+    const input = await readJson(req, 1024);
+    if (input.content !== '+1') return fail(res, 400, '仅支持 +1 点赞', headers);
+    const reaction = await gh(env, 'POST', `/issues/${id}/reactions`, { content: '+1' });
+    return send(res, 201, reaction, headers);
+  }
+
+  return fail(res, 404, '接口不存在', headers);
+}
+
+function createApp(env = process.env) {
+  return async (req, res) => {
+    try {
+      await route(req, res, env);
+    } catch (err) {
+      const headers = corsHeaders(req, env);
+      const status = Number.isInteger(err.status) ? err.status : 500;
+      if (status >= 500) console.error('Request failed:', err.message);
+      fail(res, status, status >= 500 ? '服务暂时不可用，请稍后重试' : err.message, headers);
+    }
+  };
+}
+
+function createServer(env = process.env) {
+  return http.createServer(createApp(env));
+}
+
+if (require.main === module) {
+  const port = Number(process.env.PORT || 8000);
+  createServer().listen(port, '0.0.0.0', () => {
+    console.log(`Feedback proxy listening on 0.0.0.0:${port}`);
+  });
+}
+
+module.exports = { createApp, createServer, buildBody };

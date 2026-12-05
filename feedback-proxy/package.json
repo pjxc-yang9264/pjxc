@@ -1,0 +1,13 @@
+{
+  "name": "pjxc-feedback-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Restricted GitHub Issues proxy for the pjxc feedback center",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20 <21"
+  }
+}
