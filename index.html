@@ -1229,7 +1229,8 @@
     .fb-modal { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; }
     .fb-modal-backdrop { position: absolute; inset: 0; background: rgba(10, 16, 13, .55); backdrop-filter: blur(3px); }
     .fb-modal-card {
-      position: relative; width: min(92vw, 440px); background: var(--surface);
+      position: relative; width: min(92vw, 440px); max-height: 92vh; overflow-y: auto;
+      box-sizing: border-box; background: var(--surface);
       border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh-3); padding: 22px;
     }
     .fb-modal-card h3 { margin: 0 0 16px; font-size: 18px; color: var(--ink); }
@@ -1291,6 +1292,15 @@
     .fb-detail-tag.\问题 { background: rgba(214, 73, 73, .13); color: #d64949; }
     .fb-detail-tag.\建议 { background: rgba(73, 130, 214, .13); color: #4982d6; }
     @media (max-width: 520px) { .fb-modal-card { width: 94vw; padding: 18px; } }
+    /* 横屏 / 矮屏适配：高度不足时卡片可滚动，避免底部按钮被截断 */
+    @media (orientation: landscape) and (max-height: 640px), (max-height: 520px) {
+      .fb-modal-card { padding: 16px 18px; max-height: 94vh; }
+      .fb-modal-card h3 { margin-bottom: 10px; font-size: 16px; }
+      .fb-field { margin-bottom: 10px; }
+      .fb-field > span, .fb-field > legend { margin-bottom: 4px; }
+      .fb-field textarea { min-height: 48px; }
+      .fb-type-switch { margin-bottom: 10px; }
+    }
   </style>
 </head>
 <body>
@@ -1969,7 +1979,7 @@
 
         <label class="fb-field">
           <span>附件</span>
-          <span class="fb-file" id="fb-file-pick">点击选择文件（可多选，单个 ≤ 2MB）</span>
+          <span class="fb-file" id="fb-file-pick">点击选择文件（可多选，单个 ≤ 10MB）</span>
           <input type="file" id="fb-files" multiple hidden>
           <div class="fb-file-list" id="fb-file-list"></div>
         </label>
@@ -2317,7 +2327,7 @@
       else if (modal && !modal.hidden) closeModal();
     });
 
-    // 附件选择（单个 ≤ 2MB，最多 6 个，存为 base64）
+    // 附件选择（单个 ≤ 10MB，最多 6 个，存为 base64 后上传到仓库）
     if (filePickEl) filePickEl.addEventListener('click', function () { if (fileInput) fileInput.click(); });
     if (fileListEl) fileListEl.addEventListener('click', function (e) {
       var rm = e.target.closest('button[data-file-remove]');
