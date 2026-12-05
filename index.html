@@ -1009,6 +1009,13 @@
       margin: 0;
     }
 
+    /* 累计访问次数：等宽数字避免跳动，强调色与整体风格一致 */
+    .visit-count {
+      font-variant-numeric: tabular-nums;
+      color: var(--accent-deep);
+      font-weight: 600;
+    }
+
     /* ============================================================
        动效系统
        1) 滚动渐入：仅 JS 可用时启用初始隐藏（无 JS 直接可见）
@@ -1428,6 +1435,7 @@
   <footer class="site-footer">
     <div class="wrap footer-inner">
       <p>© <span id="year">2025</span> 破界新程工作室 · 保留所有权利</p>
+      <p>累计访问 <span id="visit-count" class="visit-count" aria-label="累计访问次数">…</span> 次</p>
       <p>PoJie Studio</p>
     </div>
   </footer>
@@ -1717,6 +1725,52 @@
         }
       });
     });
+
+    // 11) 累计访问次数：优先取远端全局累计（跨所有访客），失败回退到本地缓存，
+    //     保证页面始终显示一个数字，不因网络/服务异常而空白或中断脚本。
+    var visitEl = document.getElementById('visit-count');
+    if (visitEl) {
+      // —— 可替换配置：换自建接口时只改这一处 ——
+      var VISIT_NS = 'pojie-studio';                 // 命名空间（建议改成你的站点标识）
+      var VISIT_KEY_NAME = 'homepage';               // 计数器 key
+      var VISIT_ENDPOINT =
+        'https://tallywire.cronpulse.workers.dev/hit/' + VISIT_NS + '/' + VISIT_KEY_NAME;
+      var VISIT_CACHE = 'pojie_visit_count_cache';   // localStorage 缓存键
+
+      function renderVisit(n) {
+        visitEl.textContent = (n || 0).toLocaleString('zh-CN');
+      }
+
+      // 先读本地缓存并立即渲染，避免首屏空白/闪烁
+      var visitCached = 0;
+      try { visitCached = parseInt(localStorage.getItem(VISIT_CACHE), 10) || 0; } catch (e) {}
+      renderVisit(visitCached);
+
+      // 远端不可用时的降级：已有缓存则保持显示；首次无缓存则本地记 1
+      function fallBackToLocal() {
+        var local = visitCached > 0 ? visitCached : 1;
+        renderVisit(local);
+        if (visitCached === 0) {
+          try { localStorage.setItem(VISIT_CACHE, '1'); } catch (e) {}
+        }
+      }
+
+      if (window.fetch) {
+        fetch(VISIT_ENDPOINT, { method: 'GET', mode: 'cors', cache: 'no-store' })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (data) {
+            if (data && typeof data.value === 'number') {
+              renderVisit(data.value);
+              try { localStorage.setItem(VISIT_CACHE, String(data.value)); } catch (e) {}
+            } else {
+              fallBackToLocal();
+            }
+          })
+          .catch(fallBackToLocal);
+      } else {
+        fallBackToLocal();
+      }
+    }
   </script>
 </body>
 </html>
