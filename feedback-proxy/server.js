@@ -177,6 +177,61 @@ function buildCommentBody(body, author, role) {
   return `${body}\n\n<!--feedback-comment:${metadata}-->`;
 }
 
+async function postNotification(url, body, headers = {}) {
+  const target = new URL(url);
+  if (!['https:', 'http:'].includes(target.protocol)) throw new Error('通知地址协议无效');
+  const response = await fetch(target, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': 'pjxc-feedback-proxy', ...headers },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error(`通知服务 HTTP ${response.status}`);
+}
+
+async function deliverNotifications(env, event) {
+  const deliveries = [];
+  const webhookUrl = text(env.NOTIFY_WEBHOOK_URL, 2048);
+  if (webhookUrl) deliveries.push(postNotification(webhookUrl, event));
+
+  const resendKey = text(env.RESEND_API_KEY, 256);
+  const to = text(env.NOTIFY_EMAIL, 320);
+  const from = text(env.NOTIFY_FROM_EMAIL, 320);
+  if (resendKey && to && from) {
+    const names = {
+      'feedback.created': '新反馈',
+      'comment.created': '新评论',
+      'status.changed': '状态更新'
+    };
+    const subject = `[破界新程反馈] ${names[event.event] || '反馈通知'} #${event.feedback.id} ${event.feedback.title}`;
+    const lines = [subject, `链接：${event.feedback.url}`];
+    if (event.actor) lines.push(`操作者：${event.actor}`);
+    if (event.status) lines.push(`状态：${event.status}`);
+    if (event.content) lines.push(`内容：\n${event.content}`);
+    deliveries.push(postNotification('https://api.resend.com/emails', {
+      from, to: [to], subject, text: lines.join('\n')
+    }, { Authorization: `Bearer ${resendKey}` }));
+  }
+  await Promise.all(deliveries);
+}
+
+function notify(env, kind, issue, details = {}) {
+  const owner = env.GITHUB_OWNER || 'pjxc-yang9264';
+  const repo = env.GITHUB_REPO || 'pjxc';
+  const event = {
+    event: kind,
+    feedback: {
+      id: issue.number,
+      title: issue.title,
+      url: issue.html_url || `https://github.com/${owner}/${repo}/issues/${issue.number}`
+    },
+    ...details
+  };
+  deliverNotifications(env, event).catch(err => {
+    console.error('Notification failed:', err.message);
+  });
+}
+
 function buildBody(type, data) {
   let md = '';
   if (data.project) md += `**使用项目：** ${data.project}\n\n`;
@@ -272,6 +327,10 @@ async function route(req, res, env) {
       body: buildBody(input.type, input.data),
       labels: ['feedback', input.type]
     });
+    notify(env, 'feedback.created', issue, {
+      actor: input.data.author,
+      content: input.type === '问题' ? input.data.actual : input.data.suggestion
+    });
     return send(res, 201, issue, headers);
   }
 
@@ -314,7 +373,7 @@ async function route(req, res, env) {
     const id = Number(match[1]);
     const maintainer = req.headers['x-maintainer-key'] !== undefined;
     if (maintainer) requireMaintainer(req, env);
-    await feedbackIssue(env, id);
+    const issue = await feedbackIssue(env, id);
     const input = await readJson(req, MAX_JSON_BYTES);
     const body = cleanCommentBody(input.body);
     if (!body) return fail(res, 400, '评论内容不能为空', headers);
@@ -323,6 +382,7 @@ async function route(req, res, env) {
     const comment = await gh(env, 'POST', `/issues/${id}/comments`, {
       body: buildCommentBody(body, author, role)
     });
+    notify(env, 'comment.created', issue, { actor: author, content: body });
     return send(res, 201, comment, headers);
   }
 
@@ -345,6 +405,7 @@ async function route(req, res, env) {
       update.state_reason = input.status;
     }
     const updated = await gh(env, 'PATCH', `/issues/${id}`, update);
+    notify(env, 'status.changed', updated, { actor: '维护者', status: input.status });
     return send(res, 200, updated, headers);
   }
 

@@ -1192,6 +1192,27 @@
       display: inline-block; width: 8px; height: 8px; border-radius: 50%;
       margin-right: 6px; vertical-align: middle;
     }
+    .fb-stats-toggle { white-space: nowrap; padding: 7px 12px; font-size: 13px; }
+    .fb-dashboard[hidden] { display: none; }
+    .fb-dashboard { padding: 18px 20px; border-bottom: 1px solid var(--line); background: var(--paper); }
+    .fb-dashboard-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .fb-metric { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+    .fb-metric b { display: block; color: var(--ink); font-size: 22px; line-height: 1.3; }
+    .fb-metric span { color: var(--ink-faint); font-size: 12px; }
+    .fb-dashboard-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 18px; }
+    .fb-chart h3 { margin: 0 0 10px; color: var(--ink); font-size: 13px; }
+    .fb-chart-empty { color: var(--ink-faint); font-size: 12px; }
+    .fb-chart-row { display: grid; grid-template-columns: minmax(60px, 90px) 1fr 24px; align-items: center; gap: 8px; margin: 8px 0; font-size: 12px; }
+    .fb-chart-label { color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fb-chart-value { color: var(--ink-faint); text-align: right; }
+    .fb-chart-track { height: 7px; border-radius: 999px; background: var(--line); overflow: hidden; }
+    .fb-chart-bar { height: 100%; min-width: 0; border-radius: inherit; background: var(--accent); }
+    .fb-chart-bar.problem { background: #d64949; }
+    .fb-chart-bar.suggestion { background: #4982d6; }
+    @media (max-width: 620px) {
+      .fb-dashboard-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .fb-dashboard-charts { grid-template-columns: 1fr; gap: 14px; }
+    }
     .fb-list { list-style: none; margin: 0; padding: 0; }
     .fb-item {
       display: flex; align-items: center; gap: 12px; padding: 14px 20px;
@@ -1664,10 +1685,24 @@
                 <option value="oldest">最早提交</option>
                 <option value="likes">最多点赞</option>
               </select>
+              <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle" id="fb-stats-toggle" aria-expanded="false" aria-controls="fb-dashboard">统计看板</button>
               <button type="button" class="fb-new" id="fb-new">+ 新建反馈</button>
             </div>
           </div>
           <div class="fb-stats" id="fb-stats" aria-live="polite"></div>
+          <section class="fb-dashboard" id="fb-dashboard" aria-label="反馈统计看板" hidden>
+            <div class="fb-dashboard-summary" id="fb-dashboard-summary"></div>
+            <div class="fb-dashboard-charts">
+              <div class="fb-chart">
+                <h3>反馈类型</h3>
+                <div id="fb-type-chart"></div>
+              </div>
+              <div class="fb-chart">
+                <h3>项目反馈排行</h3>
+                <div id="fb-project-chart"></div>
+              </div>
+            </div>
+          </section>
           <ul class="fb-list" id="fb-list" role="list"></ul>
         </div>
       </div>
@@ -2217,6 +2252,11 @@
 
     var listEl = document.getElementById('fb-list');
     var statsEl = document.getElementById('fb-stats');
+    var statsToggle = document.getElementById('fb-stats-toggle');
+    var dashboard = document.getElementById('fb-dashboard');
+    var dashboardSummary = document.getElementById('fb-dashboard-summary');
+    var typeChart = document.getElementById('fb-type-chart');
+    var projectChart = document.getElementById('fb-project-chart');
     var tabsEl = document.querySelector('.fb-tabs');
     var sortEl = document.getElementById('fb-sort');
     var searchEl = document.getElementById('fb-search');
@@ -2265,6 +2305,46 @@
 
     var STATUS_LABELS = { open: '待处理', processing: '处理中', completed: '已完成', not_planned: '不予处理' };
 
+    function chartRow(label, count, total, className) {
+      var width = total ? Math.round(count / total * 100) : 0;
+      return '<div class="fb-chart-row"><span class="fb-chart-label" title="' + esc(label) + '">' + esc(label) + '</span>' +
+        '<span class="fb-chart-track"><span class="fb-chart-bar ' + (className || '') + '" style="display:block;width:' + width + '%"></span></span>' +
+        '<span class="fb-chart-value">' + count + '</span></div>';
+    }
+
+    function renderDashboard() {
+      if (!dashboard || dashboard.hidden) return;
+      var total = list.length;
+      var open = list.filter(function (it) { return it.progress === 'open' || it.progress === 'processing'; }).length;
+      var completed = list.filter(function (it) { return it.progress === 'completed'; }).length;
+      var weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      var recent = list.filter(function (it) { return it.createdAt >= weekAgo; }).length;
+      var metrics = [
+        ['反馈总数', total],
+        ['待办反馈', open],
+        ['完成率', (total ? Math.round(completed / total * 100) : 0) + '%'],
+        ['近 7 天新增', recent]
+      ];
+      dashboardSummary.innerHTML = metrics.map(function (metric) {
+        return '<div class="fb-metric"><b>' + metric[1] + '</b><span>' + metric[0] + '</span></div>';
+      }).join('');
+
+      var problems = list.filter(function (it) { return it.type === '问题'; }).length;
+      var suggestions = total - problems;
+      typeChart.innerHTML = chartRow('问题', problems, total, 'problem') + chartRow('建议', suggestions, total, 'suggestion');
+
+      var projectCounts = new Map();
+      list.forEach(function (it) {
+        if (it.project) projectCounts.set(it.project, (projectCounts.get(it.project) || 0) + 1);
+      });
+      var ranking = Array.from(projectCounts.entries()).sort(function (a, b) {
+        return b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN');
+      }).slice(0, 5);
+      projectChart.innerHTML = ranking.length ? ranking.map(function (entry) {
+        return chartRow(entry[0], entry[1], total, '');
+      }).join('') : '<p class="fb-chart-empty">暂无项目数据</p>';
+    }
+
     function render() {
       if (projectFilterEl) {
         var projects = [];
@@ -2302,6 +2382,7 @@
         '<span><b>' + statusCount('completed') + '</b> 已完成</span>' +
         '<span><b>' + statusCount('not_planned') + '</b> 不予处理</span>' +
         '<span><b>' + items.length + '</b> / ' + list.length + ' 条结果</span>';
+      renderDashboard();
 
       if (!items.length) {
         var tip = '暂无相关反馈，点击右上角「新建反馈」来说点什么吧。';
@@ -2348,6 +2429,11 @@
       render();
     });
     if (sortEl) sortEl.addEventListener('change', function () { state.sort = sortEl.value; render(); });
+    if (statsToggle) statsToggle.addEventListener('click', function () {
+      dashboard.hidden = !dashboard.hidden;
+      statsToggle.setAttribute('aria-expanded', dashboard.hidden ? 'false' : 'true');
+      renderDashboard();
+    });
     if (searchEl) searchEl.addEventListener('input', function () {
       state.query = searchEl.value.trim().toLowerCase(); render();
     });
