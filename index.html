@@ -1898,27 +1898,26 @@
     var LIST_KEY = 'pojie_feedback_list';
     var LIKE_KEY = 'pojie_feedback_likes';
     var AUTHOR_KEY = 'pojie_feedback_author';
-    var HOUR = 3600 * 1000, DAY = 24 * HOUR, now = Date.now();
+    var VERSION_KEY = 'pojie_feedback_ver';
+    var CURRENT_VER = '2';
 
-    // 首次访问时写入的示例反馈，让页面打开即有内容；之后以本地存储为准。
-    var seed = [
-      { id: 8, title: '联机模式下偶发掉线后无法自动重连',     type: '问题', status: 'open',   author: '夜影',       createdAt: now - 6 * HOUR,  comments: 1, likes: 1, replied: false },
-      { id: 7, title: '希望增加手柄按键自定义功能',           type: '建议', status: 'open',   author: 'cjh',        createdAt: now - 7 * HOUR,  comments: 1, likes: 2, replied: true  },
-      { id: 6, title: '主菜单背景音乐无法关闭',               type: '问题', status: 'open',   author: '安静silent', createdAt: now - 9 * HOUR,  comments: 0, likes: 3, replied: false },
-      { id: 5, title: '输入扩展按钮点击后无响应',             type: '问题', status: 'closed', author: '云之峰',     createdAt: now - 20 * HOUR, comments: 2, likes: 1, replied: true  },
-      { id: 4, title: '建议加入存档云同步',                   type: '建议', status: 'open',   author: '一只小板凳', createdAt: now - 2 * DAY,   comments: 1, likes: 4, replied: false },
-      { id: 3, title: '全屏状态下帧数按钮点击无反应',         type: '问题', status: 'closed', author: '索云Consolas', createdAt: now - 3 * DAY, comments: 1, likes: 1, replied: true  },
-      { id: 2, title: '场景积木新增「把角色移到场景」运行异常', type: '问题', status: 'open', author: 'lab12l',      createdAt: now - 5 * DAY,   comments: 0, likes: 2, replied: false },
-      { id: 1, title: '希望优化低配设备的帧率表现',           type: '建议', status: 'closed', author: 'S_hugo',     createdAt: now - 10 * DAY,  comments: 3, likes: 5, replied: true  }
-    ];
+    // 站点当前暂无真实反馈：不自动播种示例数据，初始为空并展示空状态。
+    // 版本升级时清理旧版本残留的示例数据（目前无真实反馈，清空安全）。
+    try {
+      if (localStorage.getItem(VERSION_KEY) !== CURRENT_VER) {
+        localStorage.removeItem(LIST_KEY);
+        localStorage.removeItem(LIKE_KEY);
+        localStorage.removeItem(AUTHOR_KEY);
+        localStorage.setItem(VERSION_KEY, CURRENT_VER);
+      }
+    } catch (e) {}
 
     function loadList() {
       try {
         var raw = localStorage.getItem(LIST_KEY);
         if (raw) { var arr = JSON.parse(raw); if (Array.isArray(arr)) return arr; }
       } catch (e) {}
-      try { localStorage.setItem(LIST_KEY, JSON.stringify(seed)); } catch (e) {}
-      return seed.slice();
+      return [];
     }
     function saveList(a) { try { localStorage.setItem(LIST_KEY, JSON.stringify(a)); } catch (e) {} }
     function loadLiked() { try { return JSON.parse(localStorage.getItem(LIKE_KEY) || '[]'); } catch (e) { return []; } }
