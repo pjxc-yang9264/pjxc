@@ -2069,7 +2069,7 @@
         createdAt: new Date(issue.created_at).getTime(),
         comments: issue.comments || 0,
         likes: (issue.reactions && issue.reactions['+1']) || 0,
-        replied: issue.state === 'closed',
+        replied: issue.state === 'closed' && issue.state_reason === 'completed',
         project: d.project || '',
         steps: d.steps || '', expected: d.expected || '', actual: d.actual || '',
         frequency: d.frequency || '', env: d.env || '',
