@@ -1167,6 +1167,7 @@
             <li><a href="#about">关于</a></li>
             <li><a href="#projects">在制项目</a></li>
             <li><a href="#join">招募人员</a></li>
+            <li><a href="#feedback">反馈中心</a></li>
             <li><a href="#contact">联系</a></li>
           </ul>
         </nav>
@@ -1403,11 +1404,28 @@
       </div>
     </section>
 
+    <!-- ============ 项目反馈中心 ============ -->
+    <section id="feedback" class="section" aria-labelledby="feedback-title">
+      <div class="wrap section-grid">
+        <div class="section-head reveal">
+          <span class="section-index">04</span>
+          <h2 id="feedback-title" class="section-title">项目反馈中心</h2>
+          <p class="section-note">让每一条声音都被看见</p>
+        </div>
+        <div class="panel reveal">
+          <div class="contact-block">
+            <p>这里是破界新程工作室的项目反馈中心。无论是在使用产品时遇到的问题、发现的缺陷，还是新的功能想法与改进建议，都欢迎告诉我们。我们会认真阅读每一条反馈，并将有价值的声音纳入项目的迭代规划。</p>
+            <p>反馈通道正在建设中，敬请期待。开放后你将可以提交问题反馈、追踪处理进度，并参与功能方向的投票。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ 联系方式（缺失链接以 / 占位） ============ -->
     <section id="contact" class="section" aria-labelledby="contact-title">
       <div class="wrap section-grid">
         <div class="section-head reveal">
-          <span class="section-index">04</span>
+          <span class="section-index">05</span>
           <h2 id="contact-title" class="section-title">联系方式</h2>
           <p class="section-note">欢迎邮件沟通合作与咨询。</p>
         </div>
@@ -1615,7 +1633,7 @@
       navLinks[id] = a;
     });
 
-    var navSections = ['about', 'projects', 'join', 'contact']
+    var navSections = ['about', 'projects', 'join', 'feedback', 'contact']
       .map(function (id) { return document.getElementById(id); })
       .filter(Boolean);
 
