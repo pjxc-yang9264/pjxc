@@ -409,6 +409,27 @@ async function route(req, res, env) {
     return send(res, 200, updated, headers);
   }
 
+  match = /^\/api\/feedback\/(\d+)\/mark$/.exec(url.pathname);
+  if (match && req.method === 'POST') {
+    requireMaintainer(req, env);
+    const id = Number(match[1]);
+    const issue = await feedbackIssue(env, id);
+    const input = await readJson(req, 1024);
+    const hasPinned = typeof input.pinned === 'boolean';
+    const hasFeatured = typeof input.featured === 'boolean';
+    if (!hasPinned && !hasFeatured) return fail(res, 400, '缺少置顶或精选参数', headers);
+    const current = (issue.labels || [])
+      .map(l => typeof l === 'string' ? l : l.name)
+      .filter(Boolean);
+    const labels = current.filter(name => name !== '置顶' && name !== '精选');
+    const pinned = hasPinned ? input.pinned === true : current.includes('置顶');
+    const featured = hasFeatured ? input.featured === true : current.includes('精选');
+    if (pinned) labels.push('置顶');
+    if (featured) labels.push('精选');
+    const updated = await gh(env, 'PATCH', `/issues/${id}`, { labels });
+    return send(res, 200, updated, headers);
+  }
+
   match = /^\/api\/feedback\/(\d+)\/reactions$/.exec(url.pathname);
   if (match && req.method === 'POST') {
     const id = Number(match[1]);

@@ -1373,6 +1373,38 @@
     .fb-detail-tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 500; margin-left: 8px; vertical-align: middle; }
     .fb-detail-tag.\问题 { background: rgba(214, 73, 73, .13); color: #d64949; }
     .fb-detail-tag.\建议 { background: rgba(73, 130, 214, .13); color: #4982d6; }
+    /* 置顶 / 精选徽标 */
+    .fb-flag {
+      display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px;
+      font-weight: 500; line-height: 1.6; flex: 0 0 auto;
+    }
+    .fb-flag-pin { background: rgba(216, 154, 50, .16); color: #a56b0b; }
+    .fb-flag-feature { background: rgba(124, 77, 194, .14); color: #6b3fae; }
+    /* 批量管理 */
+    .fb-pick { display: inline-flex; align-items: center; flex: 0 0 auto; cursor: pointer; }
+    .fb-pick input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+    .fb-export[hidden], .fb-batch-toggle[hidden], .fb-batch-bar[hidden] { display: none; }
+    .fb-batch-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 10px 20px; border-bottom: 1px solid var(--line);
+      background: var(--tint); font-size: 13px; color: var(--ink-soft);
+    }
+    .fb-batch-count { margin-right: auto; color: var(--ink); font-weight: 600; }
+    .fb-batch-bar .fb-status-action { background: var(--surface); }
+    /* 快捷回复模板 */
+    .fb-reply-template {
+      width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 8px 30px 8px 11px;
+      border: 1px solid var(--line-strong); border-radius: 9px; background: var(--paper);
+      color: var(--ink); font: inherit; font-size: 13px; cursor: pointer;
+      appearance: none;
+      background-image:
+        linear-gradient(45deg, transparent 50%, var(--ink-faint) 50%),
+        linear-gradient(135deg, var(--ink-faint) 50%, transparent 50%);
+      background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+      background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+    }
+    .fb-reply-template[hidden] { display: none; }
+    .fb-modal-card.is-dragover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint), var(--sh-3); }
     @media (max-width: 700px) {
       .fb-tools { width: 100%; }
       .fb-search { flex: 1 1 100%; }
@@ -1686,10 +1718,20 @@
                 <option value="likes">最多点赞</option>
               </select>
               <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle" id="fb-stats-toggle" aria-expanded="false" aria-controls="fb-dashboard">统计看板</button>
+              <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle fb-export" id="fb-export" hidden>导出 CSV</button>
+              <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle fb-batch-toggle" id="fb-batch-toggle" hidden aria-pressed="false">批量管理</button>
               <button type="button" class="fb-new" id="fb-new">+ 新建反馈</button>
             </div>
           </div>
           <div class="fb-stats" id="fb-stats" aria-live="polite"></div>
+          <div class="fb-batch-bar" id="fb-batch-bar" hidden>
+            <span class="fb-batch-count" id="fb-batch-count">已选 0 条</span>
+            <button type="button" class="fb-status-action" data-batch-status="processing">标记处理中</button>
+            <button type="button" class="fb-status-action" data-batch-status="completed">标记完成</button>
+            <button type="button" class="fb-status-action" data-batch-status="not_planned">不予处理</button>
+            <button type="button" class="fb-status-action" data-batch-status="open">恢复待处理</button>
+            <button type="button" class="fb-status-action" data-batch-clear>清空选择</button>
+          </div>
           <section class="fb-dashboard" id="fb-dashboard" aria-label="反馈统计看板" hidden>
             <div class="fb-dashboard-summary" id="fb-dashboard-summary"></div>
             <div class="fb-dashboard-charts">
@@ -2121,6 +2163,14 @@
       <div class="fb-detail-body" id="fb-detail-body"></div>
       <form class="fb-comment-form" id="fb-comment-form">
         <h4>参与讨论</h4>
+        <select class="fb-reply-template" id="fb-reply-template" hidden aria-label="快捷回复模板">
+          <option value="">插入快捷回复模板…</option>
+          <option value="感谢反馈，我们正在排查这个问题，有进展会第一时间同步。">正在排查</option>
+          <option value="问题已复现，正在修复中，请耐心等待。">已复现待修复</option>
+          <option value="该问题已修复，请更新到最新版本后重试，如仍有问题欢迎继续反馈。">已修复</option>
+          <option value="感谢你的建议，我们已记录并纳入后续排期。">建议已记录</option>
+          <option value="感谢反馈，该问题暂不纳入当前计划，后续如有调整会再同步。">暂不处理</option>
+        </select>
         <input type="text" id="fb-comment-author" maxlength="40" placeholder="昵称（可选）" aria-label="评论昵称">
         <textarea id="fb-comment-body" maxlength="4000" placeholder="补充信息或追问处理进展" required aria-label="评论内容"></textarea>
         <div class="fb-comment-actions">
@@ -2137,6 +2187,7 @@
         <div class="fb-maintainer-tools" id="fb-maintainer-tools" hidden></div>
       </div>
       <div class="fb-actions">
+        <button type="button" class="fb-btn fb-btn-ghost" id="fb-copy-link">复制追踪链接</button>
         <button type="button" class="fb-btn fb-btn-ghost" data-close-detail>关闭</button>
       </div>
     </div>
@@ -2161,6 +2212,7 @@
     var LIKE_KEY = 'pojie_feedback_likes';    // 本地记录已点赞的 issue 号
     var AUTHOR_KEY = 'pojie_feedback_author'; // 本地记住昵称
     var MAINTAINER_KEY = 'pojie_feedback_maintainer_key'; // 仅当前标签页会话有效
+    var DRAFT_KEY = 'pojie_feedback_draft';   // 新建反馈草稿
 
     function loadLiked() { try { return JSON.parse(localStorage.getItem(LIKE_KEY) || '[]'); } catch (e) { return []; } }
     function saveLiked(a) { try { localStorage.setItem(LIKE_KEY, JSON.stringify(a)); } catch (e) {} }
@@ -2203,6 +2255,8 @@
           : (issue.state_reason === 'not_planned' ? 'not_planned' : 'completed'),
         stateReason: issue.state_reason || '',
         processing: labels.indexOf('处理中') !== -1,
+        pinned: labels.indexOf('置顶') !== -1,
+        featured: labels.indexOf('精选') !== -1,
         author: d.author || (issue.user && issue.user.login) || '匿名用户',
         createdAt: new Date(issue.created_at).getTime(),
         comments: issue.comments || 0,
@@ -2226,6 +2280,17 @@
       }
       loaded = true;
       render();
+      maybeOpenFromUrl();
+    }
+
+    // 支持通过 ?fb=编号 或 #fb-编号 直接打开反馈详情（可分享的追踪链接）
+    function maybeOpenFromUrl() {
+      var id = 0;
+      var m = /[?&]fb=(\d+)/.exec(location.search || '');
+      if (m) id = parseInt(m[1], 10);
+      if (!id) { m = /^#fb-(\d+)$/.exec(location.hash || ''); if (m) id = parseInt(m[1], 10); }
+      if (!id || !findItem(id)) return;
+      openDetail(id);
     }
 
     function timeAgo(ts) {
@@ -2262,6 +2327,12 @@
     var searchEl = document.getElementById('fb-search');
     var statusFilterEl = document.getElementById('fb-status-filter');
     var projectFilterEl = document.getElementById('fb-project-filter');
+    var exportBtn = document.getElementById('fb-export');
+    var batchToggle = document.getElementById('fb-batch-toggle');
+    var batchBar = document.getElementById('fb-batch-bar');
+    var batchCount = document.getElementById('fb-batch-count');
+    var replyTemplate = document.getElementById('fb-reply-template');
+    var copyLinkBtn = document.getElementById('fb-copy-link');
     var newBtn = document.getElementById('fb-new');
     var modal = document.getElementById('fb-modal');
     var form = document.getElementById('fb-form');
@@ -2296,11 +2367,18 @@
     var maintainerVerified = false;
     var currentType = '问题';
     var pendingFiles = [];
+    var batchMode = false;
+    var selectedIds = [];
 
     function nextId() {
       var max = 0;
       list.forEach(function (it) { if (it.id > max) max = it.id; });
       return max + 1;
+    }
+
+    function findItem(id) {
+      for (var i = 0; i < list.length; i++) { if (list[i].id === id) return list[i]; }
+      return null;
     }
 
     var STATUS_LABELS = { open: '待处理', processing: '处理中', completed: '已完成', not_planned: '不予处理' };
@@ -2345,6 +2423,45 @@
       }).join('') : '<p class="fb-chart-empty">暂无项目数据</p>';
     }
 
+    function getVisibleItems() {
+      var items = list.slice();
+      if (state.filter !== 'all') items = items.filter(function (it) { return it.type === state.filter; });
+      if (state.status !== 'all') items = items.filter(function (it) { return it.progress === state.status; });
+      if (state.project !== 'all') items = items.filter(function (it) { return it.project === state.project; });
+      if (state.query) {
+        items = items.filter(function (it) {
+          return [it.title, it.author, it.project, it.steps, it.expected, it.actual,
+            it.suggestion, it.reason].join(' ').toLowerCase().indexOf(state.query) !== -1;
+        });
+      }
+      if (state.sort === 'newest') items.sort(function (a, b) { return b.createdAt - a.createdAt; });
+      else if (state.sort === 'oldest') items.sort(function (a, b) { return a.createdAt - b.createdAt; });
+      else if (state.sort === 'likes') items.sort(function (a, b) { return b.likes - a.likes || b.createdAt - a.createdAt; });
+      // 置顶反馈始终排在前面（现代排序稳定，保留其余相对顺序）
+      items.sort(function (a, b) { return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0); });
+      return items;
+    }
+
+    function updateBatchBar() {
+      if (batchBar) batchBar.hidden = !(maintainerVerified && batchMode);
+      if (batchCount) batchCount.textContent = '已选 ' + selectedIds.length + ' 条';
+      if (batchToggle) {
+        batchToggle.textContent = batchMode ? '退出批量' : '批量管理';
+        batchToggle.setAttribute('aria-pressed', batchMode ? 'true' : 'false');
+      }
+    }
+
+    function syncMaintainerUI() {
+      if (exportBtn) exportBtn.hidden = !maintainerVerified;
+      if (batchToggle) batchToggle.hidden = !maintainerVerified;
+      if (replyTemplate) replyTemplate.hidden = !maintainerVerified;
+      if (!maintainerVerified && batchMode) {
+        batchMode = false;
+        selectedIds = [];
+      }
+      updateBatchBar();
+    }
+
     function render() {
       if (projectFilterEl) {
         var projects = [];
@@ -2359,19 +2476,7 @@
         projectFilterEl.value = state.project;
       }
 
-      var items = list.slice();
-      if (state.filter !== 'all') items = items.filter(function (it) { return it.type === state.filter; });
-      if (state.status !== 'all') items = items.filter(function (it) { return it.progress === state.status; });
-      if (state.project !== 'all') items = items.filter(function (it) { return it.project === state.project; });
-      if (state.query) {
-        items = items.filter(function (it) {
-          return [it.title, it.author, it.project, it.steps, it.expected, it.actual,
-            it.suggestion, it.reason].join(' ').toLowerCase().indexOf(state.query) !== -1;
-        });
-      }
-      if (state.sort === 'newest') items.sort(function (a, b) { return b.createdAt - a.createdAt; });
-      else if (state.sort === 'oldest') items.sort(function (a, b) { return a.createdAt - b.createdAt; });
-      else if (state.sort === 'likes') items.sort(function (a, b) { return b.likes - a.likes || b.createdAt - a.createdAt; });
+      var items = getVisibleItems();
 
       function statusCount(status) {
         return list.filter(function (it) { return it.progress === status; }).length;
@@ -2383,6 +2488,7 @@
         '<span><b>' + statusCount('not_planned') + '</b> 不予处理</span>' +
         '<span><b>' + items.length + '</b> / ' + list.length + ' 条结果</span>';
       renderDashboard();
+      updateBatchBar();
 
       if (!items.length) {
         var tip = '暂无相关反馈，点击右上角「新建反馈」来说点什么吧。';
@@ -2393,10 +2499,14 @@
       }
       listEl.innerHTML = items.map(function (it) {
         var isLiked = liked.indexOf(it.id) !== -1;
+        var picked = selectedIds.indexOf(it.id) !== -1;
         return '<li class="fb-item" data-id="' + it.id + '">' +
+          (maintainerVerified && batchMode ? '<label class="fb-pick" title="选择此反馈"><input type="checkbox" data-pick="' + it.id + '" aria-label="选择反馈 #' + it.id + '"' + (picked ? ' checked' : '') + '></label>' : '') +
           '<span class="fb-dot ' + (it.progress === 'open' || it.progress === 'processing' ? it.progress : (it.progress === 'not_planned' ? 'not_planned' : 'closed')) + '" aria-hidden="true"></span>' +
           '<div class="fb-main">' +
             '<div class="fb-title">' +
+              (it.pinned ? '<span class="fb-flag fb-flag-pin">置顶</span>' : '') +
+              (it.featured ? '<span class="fb-flag fb-flag-feature">精选</span>' : '') +
               '<span class="fb-title-text">' + esc(it.title) + '</span>' +
               '<span class="fb-tag ' + it.type + '">' + it.type + '</span>' +
               '<span class="fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span>' +
@@ -2442,6 +2552,7 @@
 
     // 点赞（GitHub +1 reaction，共享计数） / 查看详情（事件委托）
     if (listEl) listEl.addEventListener('click', async function (e) {
+      if (e.target.closest('.fb-pick')) return; // 批量勾选不打开详情
       var likeBtn = e.target.closest('.fb-like');
       if (likeBtn) {
         var id = parseInt(likeBtn.getAttribute('data-like'), 10);
@@ -2462,6 +2573,100 @@
       }
       var item = e.target.closest('.fb-item');
       if (item) openDetail(parseInt(item.getAttribute('data-id'), 10));
+    });
+
+    // 批量选择
+    if (listEl) listEl.addEventListener('change', function (e) {
+      var box = e.target.closest('input[data-pick]');
+      if (!box) return;
+      var id = parseInt(box.getAttribute('data-pick'), 10);
+      if (isNaN(id)) return;
+      var idx = selectedIds.indexOf(id);
+      if (box.checked && idx === -1) selectedIds.push(id);
+      else if (!box.checked && idx !== -1) selectedIds.splice(idx, 1);
+      updateBatchBar();
+    });
+
+    if (batchToggle) batchToggle.addEventListener('click', function () {
+      if (!maintainerVerified) return;
+      batchMode = !batchMode;
+      if (!batchMode) selectedIds = [];
+      render();
+    });
+
+    if (batchBar) batchBar.addEventListener('click', async function (e) {
+      if (!maintainerVerified) return;
+      if (e.target.closest('[data-batch-clear]')) {
+        selectedIds = [];
+        render();
+        return;
+      }
+      var btn = e.target.closest('[data-batch-status]');
+      if (!btn) return;
+      var status = btn.getAttribute('data-batch-status');
+      if (!selectedIds.length) return;
+      var ids = selectedIds.slice();
+      var buttons = Array.prototype.slice.call(batchBar.querySelectorAll('button'));
+      buttons.forEach(function (b) { b.disabled = true; });
+      var done = 0, failed = 0;
+      for (var i = 0; i < ids.length; i++) {
+        try {
+          var updated = await api('PATCH', '/api/feedback/' + ids[i] + '/status', { status: status }, maintainerKey);
+          for (var j = 0; j < list.length; j++) {
+            if (list[j].id === ids[i]) { list[j] = issueToItem(updated); break; }
+          }
+          done++;
+        } catch (err) { failed++; }
+      }
+      selectedIds = [];
+      buttons.forEach(function (b) { b.disabled = false; });
+      render();
+      if (failed) alert('批量更新完成：成功 ' + done + ' 条，失败 ' + failed + ' 条');
+      else if (typeof showToast === 'function') showToast('已将 ' + done + ' 条反馈标记为「' + STATUS_LABELS[status] + '」');
+    });
+
+    function trackingUrl(id) {
+      return location.origin + location.pathname + '?fb=' + id;
+    }
+
+    function csvCell(value) {
+      return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
+    }
+
+    function buildCsv(items) {
+      var header = ['编号', '标题', '类型', '状态', '项目', '提交者', '提交时间', '点赞', '评论', '追踪链接'];
+      var rows = items.map(function (it) {
+        return [
+          it.id, it.title, it.type, STATUS_LABELS[it.progress] || it.progress,
+          it.project, it.author, new Date(it.createdAt).toLocaleString('zh-CN'),
+          it.likes, it.comments, trackingUrl(it.id)
+        ].map(csvCell).join(',');
+      });
+      return '\uFEFF' + header.map(csvCell).join(',') + '\r\n' + rows.join('\r\n');
+    }
+
+    function downloadCsv() {
+      if (!maintainerVerified) return;
+      var items = getVisibleItems();
+      if (!items.length) { if (typeof showToast === 'function') showToast('当前筛选结果为空，暂无可导出的反馈'); return; }
+      var a = document.createElement('a');
+      a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(buildCsv(items));
+      a.download = '反馈列表_' + new Date().toISOString().slice(0, 10) + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      if (typeof showToast === 'function') showToast('已导出 ' + items.length + ' 条反馈');
+    }
+
+    if (exportBtn) exportBtn.addEventListener('click', downloadCsv);
+
+    // 维护者快捷回复模板：选中后插入到评论框
+    if (replyTemplate) replyTemplate.addEventListener('change', function () {
+      var value = replyTemplate.value;
+      if (!value || !commentBody) return;
+      commentBody.value = commentBody.value ? value + '\n' + commentBody.value : value;
+      replyTemplate.value = '';
+      commentBody.focus();
     });
 
     // ===== 新建反馈弹窗 =====
@@ -2503,26 +2708,99 @@
       }).join('');
     }
 
+    var DRAFT_FIELDS = [
+      ['title', titleInput], ['project', projectInput], ['steps', stepsInput],
+      ['expected', expectedInput], ['actual', actualInput],
+      ['suggestion', suggestionInput], ['reason', reasonInput], ['author', authorInput]
+    ];
+
+    function loadDraft() {
+      try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { return null; }
+    }
+    function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} }
+    function saveDraft() {
+      if (!form) return;
+      var draft = { type: currentType };
+      var hasContent = false;
+      DRAFT_FIELDS.forEach(function (pair) {
+        var value = pair[1] ? pair[1].value : '';
+        draft[pair[0]] = value;
+        if (pair[0] !== 'author' && value.trim()) hasContent = true;
+      });
+      var freqEl = form.querySelector('input[name="fb-freq"]:checked');
+      draft.frequency = freqEl ? freqEl.value : '每次';
+      try {
+        if (hasContent) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        else localStorage.removeItem(DRAFT_KEY);
+      } catch (e) {}
+    }
+    function restoreDraft(draft) {
+      if (!draft || typeof draft !== 'object') return false;
+      var hasContent = false;
+      DRAFT_FIELDS.forEach(function (pair) {
+        if (!pair[1]) return;
+        var value = typeof draft[pair[0]] === 'string' ? draft[pair[0]] : '';
+        pair[1].value = value;
+        if (pair[0] !== 'author' && value.trim()) hasContent = true;
+      });
+      if (!hasContent) return false;
+      switchType(draft.type === '建议' ? '建议' : '问题');
+      if (draft.frequency && form) {
+        var radio = form.querySelector('input[name="fb-freq"][value="' + draft.frequency + '"]');
+        if (radio) radio.checked = true;
+      }
+      return true;
+    }
+
+    function addFiles(fileList) {
+      if (!fileList) return;
+      for (var i = 0; i < fileList.length && pendingFiles.length < 6; i++) {
+        (function (file) {
+          if (!file || !file.name) return;
+          if (file.size > 10 * 1024 * 1024) {
+            if (typeof alert !== 'undefined') alert('附件「' + file.name + '」超过 10MB，已跳过');
+            return;
+          }
+          var reader = new FileReader();
+          reader.onload = function () {
+            pendingFiles.push({ name: file.name, size: file.size, type: file.type, dataUrl: reader.result });
+            renderFileList();
+          };
+          reader.readAsDataURL(file);
+        })(fileList[i]);
+      }
+    }
+
     function openModal() {
       if (!modal) return;
       pendingFiles = []; renderFileList();
-      switchType('问题');
+      var restored = restoreDraft(loadDraft());
+      if (!restored) switchType('问题');
       if (envInput) envInput.value = detectEnv();
-      if (authorInput) { var saved = loadAuthor(); if (saved) authorInput.value = saved; }
+      if (authorInput && !authorInput.value) { var saved = loadAuthor(); if (saved) authorInput.value = saved; }
       modal.hidden = false;
       setTimeout(function () { if (titleInput) titleInput.focus(); }, 30);
+      if (restored && typeof showToast === 'function') showToast('已恢复上次未提交的草稿');
     }
-    function closeModal() { if (modal) modal.hidden = true; pendingFiles = []; if (form) form.reset(); }
+    function closeModal() {
+      if (modal) modal.hidden = true;
+      pendingFiles = []; renderFileList();
+      if (form) form.reset();
+      if (modal) {
+        var card = modal.querySelector('.fb-modal-card');
+        if (card) card.classList.remove('is-dragover');
+      }
+    }
 
     var detailSeq = 0;
     function renderMaintainerTools() {
+      syncMaintainerUI();
       if (!maintainerTools) return;
       maintainerTools.hidden = !maintainerVerified;
       if (maintainerEntry) maintainerEntry.hidden = maintainerVerified;
       if (!maintainerVerified) { maintainerTools.innerHTML = ''; return; }
       if (maintainerForm) maintainerForm.hidden = true;
-      var it = null;
-      for (var i = 0; i < list.length; i++) { if (list[i].id === currentDetailId) { it = list[i]; break; } }
+      var it = findItem(currentDetailId);
       if (!it) { maintainerTools.innerHTML = ''; return; }
       var actions;
       if (it.status === 'closed') actions = [['open', '重新打开']];
@@ -2532,7 +2810,11 @@
         '<button type="button" class="fb-maintainer-logout" data-maintainer-logout>退出</button></div>' +
         '<div class="fb-status-actions">' + actions.map(function (a) {
           return '<button type="button" class="fb-status-action" data-status="' + a[0] + '">' + a[1] + '</button>';
-        }).join('') + '</div>';
+        }).join('') + '</div>' +
+        '<div class="fb-status-actions">' +
+          '<button type="button" class="fb-status-action" data-mark="pinned">' + (it.pinned ? '取消置顶' : '设为置顶') + '</button>' +
+          '<button type="button" class="fb-status-action" data-mark="featured">' + (it.featured ? '取消精选' : '设为精选') + '</button>' +
+        '</div>';
     }
 
     async function verifyMaintainer(key, silent) {
@@ -2561,7 +2843,10 @@
       currentDetailId = id;
       if (commentAuthor && !commentAuthor.value) commentAuthor.value = loadAuthor();
       var seq = ++detailSeq;
-      var html = '<h4>' + esc(it.title) + '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span>' +
+      var html = '<h4>' +
+        (it.pinned ? '<span class="fb-flag fb-flag-pin">置顶</span>' : '') +
+        (it.featured ? '<span class="fb-flag fb-flag-feature">精选</span>' : '') +
+        esc(it.title) + '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span>' +
         '<span class="fb-detail-tag fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span></h4>';
       html += '<p style="color:var(--ink-faint)">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' · 提交于 ' + timeAgo(it.createdAt) + '</p>';
       if (it.project) html += '<h4>使用项目</h4><p>' + esc(it.project) + '</p>';
@@ -2669,6 +2954,25 @@
         maintainerKey = ''; maintainerVerified = false; saveMaintainerKey(''); renderMaintainerTools();
         return;
       }
+      var markButton = e.target.closest('[data-mark]');
+      if (markButton && currentDetailId) {
+        var field = markButton.getAttribute('data-mark');
+        var current = findItem(currentDetailId);
+        if (!current) return;
+        var payload = {};
+        payload[field] = !current[field];
+        markButton.disabled = true;
+        try {
+          var marked = await api('POST', '/api/feedback/' + currentDetailId + '/mark', payload, maintainerKey);
+          for (var k = 0; k < list.length; k++) { if (list[k].id === currentDetailId) { list[k] = issueToItem(marked); break; } }
+          render();
+          openDetail(currentDetailId);
+        } catch (err) {
+          alert('标记失败：' + err.message);
+          markButton.disabled = false;
+        }
+        return;
+      }
       var button = e.target.closest('[data-status]');
       if (!button || !currentDetailId) return;
       var id = currentDetailId;
@@ -2713,6 +3017,22 @@
 
     function closeDetail() { if (detail) detail.hidden = true; }
 
+    if (copyLinkBtn) copyLinkBtn.addEventListener('click', function () {
+      if (!currentDetailId) return;
+      var url = trackingUrl(currentDetailId);
+      function done() { if (typeof showToast === 'function') showToast('已复制追踪链接'); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done).catch(function () {
+          if (legacyCopy(url)) done();
+          else if (typeof showToast === 'function') showToast('链接：' + url + '（请手动复制）');
+        });
+      } else if (legacyCopy(url)) {
+        done();
+      } else if (typeof showToast === 'function') {
+        showToast('链接：' + url + '（请手动复制）');
+      }
+    });
+
     // 事件绑定
     if (newBtn) newBtn.addEventListener('click', openModal);
     if (typeSwitch) typeSwitch.addEventListener('click', function (e) {
@@ -2722,6 +3042,48 @@
     if (modal) modal.addEventListener('click', function (e) {
       if (e.target.hasAttribute('data-close')) closeModal();
     });
+
+    // 新建反馈：支持粘贴截图与拖拽文件上传
+    if (modal) {
+      var modalCard = modal.querySelector('.fb-modal-card');
+      ['dragenter', 'dragover'].forEach(function (type) {
+        modal.addEventListener(type, function (e) {
+          if (modal.hidden) return;
+          e.preventDefault();
+          if (modalCard) modalCard.classList.add('is-dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach(function (type) {
+        modal.addEventListener(type, function (e) {
+          if (modalCard) modalCard.classList.remove('is-dragover');
+          if (type !== 'drop' || modal.hidden) return;
+          e.preventDefault();
+          if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+        });
+      });
+      modal.addEventListener('paste', function (e) {
+        if (modal.hidden || !e.clipboardData) return;
+        var dt = e.clipboardData;
+        var files = [];
+        if (dt.files && dt.files.length) {
+          files = Array.prototype.slice.call(dt.files);
+        } else if (dt.items) {
+          for (var i = 0; i < dt.items.length; i++) {
+            if (dt.items[i].kind === 'file') {
+              var f = dt.items[i].getAsFile();
+              if (f) files.push(f);
+            }
+          }
+        }
+        if (files.length) { e.preventDefault(); addFiles(files); }
+      });
+    }
+
+    // 草稿自动保存：任何输入变化都写入 localStorage
+    if (form) {
+      form.addEventListener('input', saveDraft);
+      form.addEventListener('change', saveDraft);
+    }
     if (detail) detail.addEventListener('click', function (e) {
       if (e.target.hasAttribute('data-close-detail')) closeDetail();
     });
@@ -2741,18 +3103,7 @@
       if (!isNaN(idx)) { pendingFiles.splice(idx, 1); renderFileList(); }
     });
     if (fileInput) fileInput.addEventListener('change', function () {
-      var files = fileInput.files;
-      for (var i = 0; i < files.length && pendingFiles.length < 6; i++) {
-        (function (file) {
-          if (file.size > 10 * 1024 * 1024) { if (typeof alert !== 'undefined') alert('附件「' + file.name + '」超过 10MB，已跳过'); return; }
-          var reader = new FileReader();
-          reader.onload = function () {
-            pendingFiles.push({ name: file.name, size: file.size, type: file.type, dataUrl: reader.result });
-            renderFileList();
-          };
-          reader.readAsDataURL(file);
-        })(files[i]);
-      }
+      addFiles(fileInput.files);
       fileInput.value = '';
     });
 
@@ -2796,6 +3147,7 @@
           title: title, type: type, data: data
         });
         saveAuthor(author);
+        clearDraft();
         list.unshift(issueToItem(issue)); // 乐观插入，提交后立即可见
         closeModal();
         state.filter = 'all'; state.sort = 'newest'; state.status = 'all'; state.project = 'all'; state.query = '';
@@ -2816,6 +3168,7 @@
       }
     });
 
+    window.addEventListener('hashchange', maybeOpenFromUrl);
     if (maintainerKey) verifyMaintainer(maintainerKey, true);
     loadList();
   })();
