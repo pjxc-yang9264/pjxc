@@ -1249,6 +1249,48 @@
     .fb-btn-primary:hover { background: var(--btn-bg-hover); }
     .fb-btn-ghost { background: transparent; color: var(--ink-soft); border: 1px solid var(--line); }
     .fb-btn-ghost:hover { color: var(--ink); border-color: var(--line-strong); }
+    .fb-field textarea {
+      width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 10px;
+      border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink);
+      font: inherit; font-size: 14px; outline: none; transition: border-color .15s;
+      resize: vertical; min-height: 60px; line-height: 1.6;
+    }
+    .fb-field textarea:focus { border-color: var(--accent); }
+    .fb-field textarea[readonly] { background: var(--tint); color: var(--ink-soft); cursor: default; }
+    .fb-type-switch { display: flex; gap: 8px; margin-bottom: 14px; }
+    .fb-type-switch button {
+      flex: 1; appearance: none; border: 1px solid var(--line); background: var(--surface);
+      color: var(--ink-soft); padding: 9px; border-radius: 10px; font: inherit; font-size: 14px;
+      cursor: pointer; transition: all .15s var(--ease);
+    }
+    .fb-type-switch button.is-active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .fb-group { display: none; }
+    .fb-group.is-active { display: block; }
+    .fb-file {
+      display: block; border: 1px dashed var(--line-strong); border-radius: 10px; padding: 14px;
+      text-align: center; color: var(--ink-faint); font-size: 13px; cursor: pointer; transition: border-color .15s, color .15s;
+    }
+    .fb-file:hover { border-color: var(--accent); color: var(--accent-deep); }
+    .fb-file-list { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .fb-file-chip {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px;
+      border-radius: 999px; background: var(--tint); color: var(--ink-soft); max-width: 100%;
+    }
+    .fb-file-chip .fb-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fb-file-chip button { border: none; background: none; cursor: pointer; color: var(--ink-faint); padding: 0 0 0 2px; font: inherit; line-height: 1; }
+    .fb-file-chip button:hover { color: #d64949; }
+    .fb-attach-mark { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-faint); font-size: 12px; margin-left: 4px; }
+    .fb-item { cursor: pointer; }
+    .fb-detail-body { font-size: 13px; color: var(--ink-soft); line-height: 1.7; max-height: 60vh; overflow-y: auto; }
+    .fb-detail-body h4 { margin: 14px 0 4px; font-size: 13px; color: var(--ink); font-weight: 600; }
+    .fb-detail-body h4:first-child { margin-top: 0; }
+    .fb-detail-body p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+    .fb-detail-body img { max-width: 100%; border-radius: 8px; margin-top: 6px; display: block; }
+    .fb-detail-body a { color: var(--accent-deep); }
+    .fb-detail-tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 500; margin-left: 8px; vertical-align: middle; }
+    .fb-detail-tag.\问题 { background: rgba(214, 73, 73, .13); color: #d64949; }
+    .fb-detail-tag.\建议 { background: rgba(73, 130, 214, .13); color: #4982d6; }
+    @media (max-width: 520px) { .fb-modal-card { width: 94vw; padding: 18px; } }
   </style>
 </head>
 <body>
@@ -1872,24 +1914,88 @@
     <div class="fb-modal-card" role="dialog" aria-modal="true" aria-labelledby="fb-modal-title">
       <h3 id="fb-modal-title">新建反馈</h3>
       <form id="fb-form" novalidate>
+        <div class="fb-type-switch" id="fb-type-switch">
+          <button type="button" class="is-active" data-fb-type="问题">反馈问题</button>
+          <button type="button" data-fb-type="建议">提交建议</button>
+        </div>
+
         <label class="fb-field">
           <span>标题</span>
           <input type="text" id="fb-title" maxlength="60" placeholder="简要描述你遇到的问题或建议" required>
         </label>
-        <fieldset class="fb-field">
-          <legend>类型</legend>
-          <label class="fb-radio"><input type="radio" name="fb-type" value="问题" checked> 问题</label>
-          <label class="fb-radio"><input type="radio" name="fb-type" value="建议"> 建议</label>
-        </fieldset>
+
+        <label class="fb-field">
+          <span>使用项目</span>
+          <input type="text" id="fb-project" maxlength="40" placeholder="例如：联机模式、编辑器">
+        </label>
+
+        <!-- 问题字段 -->
+        <div class="fb-group is-active" data-fb-group="问题">
+          <label class="fb-field">
+            <span>复现步骤</span>
+            <textarea id="fb-steps" maxlength="500" placeholder="一步步描述如何触发这个问题"></textarea>
+          </label>
+          <label class="fb-field">
+            <span>期望结果</span>
+            <textarea id="fb-expected" maxlength="300" placeholder="你期望发生什么"></textarea>
+          </label>
+          <label class="fb-field">
+            <span>实际结果</span>
+            <textarea id="fb-actual" maxlength="300" placeholder="实际发生了什么"></textarea>
+          </label>
+          <fieldset class="fb-field">
+            <legend>出现频率</legend>
+            <label class="fb-radio"><input type="radio" name="fb-freq" value="每次" checked> 每次</label>
+            <label class="fb-radio"><input type="radio" name="fb-freq" value="有时"> 有时</label>
+            <label class="fb-radio"><input type="radio" name="fb-freq" value="仅一次"> 仅一次</label>
+          </fieldset>
+          <label class="fb-field">
+            <span>运行环境（自动填写）</span>
+            <textarea id="fb-env" readonly></textarea>
+          </label>
+        </div>
+
+        <!-- 建议字段 -->
+        <div class="fb-group" data-fb-group="建议">
+          <label class="fb-field">
+            <span>期望的内容</span>
+            <textarea id="fb-suggestion" maxlength="500" placeholder="你希望增加或改变什么"></textarea>
+          </label>
+          <label class="fb-field">
+            <span>缘由</span>
+            <textarea id="fb-reason" maxlength="500" placeholder="为什么需要这个，解决什么痛点"></textarea>
+          </label>
+        </div>
+
+        <label class="fb-field">
+          <span>附件</span>
+          <span class="fb-file" id="fb-file-pick">点击选择文件（可多选，单个 ≤ 2MB）</span>
+          <input type="file" id="fb-files" multiple hidden>
+          <div class="fb-file-list" id="fb-file-list"></div>
+        </label>
+
         <label class="fb-field">
           <span>昵称（可选）</span>
           <input type="text" id="fb-author" maxlength="16" placeholder="匿名用户">
         </label>
+
         <div class="fb-actions">
           <button type="button" class="fb-btn fb-btn-ghost" data-close>取消</button>
           <button type="submit" class="fb-btn fb-btn-primary">提交</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- 反馈详情弹窗 -->
+  <div class="fb-modal" id="fb-detail" hidden>
+    <div class="fb-modal-backdrop" data-close-detail></div>
+    <div class="fb-modal-card" role="dialog" aria-modal="true" aria-labelledby="fb-detail-title">
+      <h3 id="fb-detail-title">反馈详情</h3>
+      <div class="fb-detail-body" id="fb-detail-body"></div>
+      <div class="fb-actions">
+        <button type="button" class="fb-btn fb-btn-ghost" data-close-detail>关闭</button>
+      </div>
     </div>
   </div>
 
@@ -1955,6 +2061,21 @@
     var form = document.getElementById('fb-form');
     var titleInput = document.getElementById('fb-title');
     var authorInput = document.getElementById('fb-author');
+    var typeSwitch = document.getElementById('fb-type-switch');
+    var projectInput = document.getElementById('fb-project');
+    var stepsInput = document.getElementById('fb-steps');
+    var expectedInput = document.getElementById('fb-expected');
+    var actualInput = document.getElementById('fb-actual');
+    var envInput = document.getElementById('fb-env');
+    var suggestionInput = document.getElementById('fb-suggestion');
+    var reasonInput = document.getElementById('fb-reason');
+    var filePickEl = document.getElementById('fb-file-pick');
+    var fileInput = document.getElementById('fb-files');
+    var fileListEl = document.getElementById('fb-file-list');
+    var detail = document.getElementById('fb-detail');
+    var detailBody = document.getElementById('fb-detail-body');
+    var currentType = '问题';
+    var pendingFiles = [];
 
     function nextId() {
       var max = 0;
@@ -1990,7 +2111,8 @@
               '<span class="fb-tag ' + it.type + '">' + it.type + '</span>' +
               (it.replied ? '<span class="fb-replied">维护者已回复</span>' : '') +
             '</div>' +
-            '<div class="fb-meta">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' 提交于 ' + timeAgo(it.createdAt) + '</div>' +
+            '<div class="fb-meta">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' 提交于 ' + timeAgo(it.createdAt) +
+              (it.attachments && it.attachments.length ? '<span class="fb-attach-mark">📎 ' + it.attachments.length + '</span>' : '') + '</div>' +
           '</div>' +
           '<div class="fb-side">' +
             '<span class="fb-comments" title="评论">' +
@@ -2017,46 +2139,175 @@
     });
     if (sortEl) sortEl.addEventListener('change', function () { state.sort = sortEl.value; render(); });
 
-    // 点赞（事件委托）
+    // 点赞 / 查看详情（事件委托）
     if (listEl) listEl.addEventListener('click', function (e) {
-      var btn = e.target.closest('.fb-like');
-      if (!btn) return;
-      var id = parseInt(btn.getAttribute('data-like'), 10);
-      if (isNaN(id)) return;
-      var it = null;
-      for (var i = 0; i < list.length; i++) { if (list[i].id === id) { it = list[i]; break; } }
-      if (!it) return;
-      var idx = liked.indexOf(id);
-      if (idx === -1) { liked.push(id); it.likes += 1; }
-      else { liked.splice(idx, 1); it.likes = Math.max(0, it.likes - 1); }
-      saveList(list); saveLiked(liked);
-      render();
+      var likeBtn = e.target.closest('.fb-like');
+      if (likeBtn) {
+        var id = parseInt(likeBtn.getAttribute('data-like'), 10);
+        if (isNaN(id)) return;
+        var it = null;
+        for (var i = 0; i < list.length; i++) { if (list[i].id === id) { it = list[i]; break; } }
+        if (!it) return;
+        var idx = liked.indexOf(id);
+        if (idx === -1) { liked.push(id); it.likes += 1; }
+        else { liked.splice(idx, 1); it.likes = Math.max(0, it.likes - 1); }
+        saveList(list); saveLiked(liked);
+        render();
+        return;
+      }
+      var item = e.target.closest('.fb-item');
+      if (item) openDetail(parseInt(item.getAttribute('data-id'), 10));
     });
 
-    // 新建反馈弹窗
+    // ===== 新建反馈弹窗 =====
+    function detectEnv() {
+      try {
+        var ua = navigator.userAgent;
+        var browser = '未知浏览器';
+        if (/Edg\//.test(ua)) browser = 'Edge';
+        else if (/Chrome\//.test(ua)) browser = 'Chrome';
+        else if (/Firefox\//.test(ua)) browser = 'Firefox';
+        else if (/Safari\//.test(ua)) browser = 'Safari';
+        var os = '未知系统';
+        if (/Windows NT 10/.test(ua)) os = 'Windows 10/11';
+        else if (/Windows/.test(ua)) os = 'Windows';
+        else if (/Mac OS X/.test(ua)) os = 'macOS';
+        else if (/Android/.test(ua)) os = 'Android';
+        else if (/iPhone|iPad|iPod/.test(ua)) os = 'iOS';
+        else if (/Linux/.test(ua)) os = 'Linux';
+        var scr = (typeof screen !== 'undefined' && screen) ? (screen.width + '×' + screen.height) : '未知';
+        return browser + ' · ' + os + ' · 屏幕 ' + scr;
+      } catch (e) { return '未知环境'; }
+    }
+
+    function switchType(type) {
+      currentType = type;
+      if (typeSwitch) Array.prototype.forEach.call(typeSwitch.querySelectorAll('button'), function (b) {
+        b.classList.toggle('is-active', b.getAttribute('data-fb-type') === type);
+      });
+      if (form) Array.prototype.forEach.call(form.querySelectorAll('.fb-group'), function (g) {
+        g.classList.toggle('is-active', g.getAttribute('data-fb-group') === type);
+      });
+    }
+
+    function renderFileList() {
+      if (!fileListEl) return;
+      fileListEl.innerHTML = pendingFiles.map(function (f, i) {
+        return '<span class="fb-file-chip"><span class="fb-file-name" title="' + esc(f.name) + '">' + esc(f.name) + '</span>' +
+          '<button type="button" data-file-remove="' + i + '" aria-label="移除">×</button></span>';
+      }).join('');
+    }
+
     function openModal() {
       if (!modal) return;
-      modal.hidden = false;
+      pendingFiles = []; renderFileList();
+      switchType('问题');
+      if (envInput) envInput.value = detectEnv();
       if (authorInput) { var saved = loadAuthor(); if (saved) authorInput.value = saved; }
+      modal.hidden = false;
       setTimeout(function () { if (titleInput) titleInput.focus(); }, 30);
     }
-    function closeModal() { if (modal) modal.hidden = true; if (form) form.reset(); }
+    function closeModal() { if (modal) modal.hidden = true; pendingFiles = []; if (form) form.reset(); }
+
+    function openDetail(id) {
+      var it = null;
+      for (var i = 0; i < list.length; i++) { if (list[i].id === id) { it = list[i]; break; } }
+      if (!it || !detail) return;
+      var html = '<h4>' + esc(it.title) + '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span></h4>';
+      html += '<p style="color:var(--ink-faint)">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' · 提交于 ' + timeAgo(it.createdAt) + '</p>';
+      if (it.project) html += '<h4>使用项目</h4><p>' + esc(it.project) + '</p>';
+      if (it.type === '问题') {
+        if (it.steps) html += '<h4>复现步骤</h4><p>' + esc(it.steps) + '</p>';
+        if (it.expected) html += '<h4>期望结果</h4><p>' + esc(it.expected) + '</p>';
+        if (it.actual) html += '<h4>实际结果</h4><p>' + esc(it.actual) + '</p>';
+        if (it.frequency) html += '<h4>出现频率</h4><p>' + esc(it.frequency) + '</p>';
+        if (it.env) html += '<h4>运行环境</h4><p>' + esc(it.env) + '</p>';
+      } else {
+        if (it.suggestion) html += '<h4>期望的内容</h4><p>' + esc(it.suggestion) + '</p>';
+        if (it.reason) html += '<h4>缘由</h4><p>' + esc(it.reason) + '</p>';
+      }
+      if (it.attachments && it.attachments.length) {
+        html += '<h4>附件</h4>';
+        it.attachments.forEach(function (f) {
+          if (/^image\//.test(f.type || '')) {
+            html += '<p><img src="' + esc(f.dataUrl) + '" alt="' + esc(f.name) + '"></p>';
+          } else {
+            html += '<p><a href="' + esc(f.dataUrl) + '" download="' + esc(f.name) + '">' + esc(f.name) + '</a></p>';
+          }
+        });
+      }
+      detailBody.innerHTML = html;
+      detail.hidden = false;
+    }
+    function closeDetail() { if (detail) detail.hidden = true; }
+
+    // 事件绑定
     if (newBtn) newBtn.addEventListener('click', openModal);
+    if (typeSwitch) typeSwitch.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-fb-type]');
+      if (b) switchType(b.getAttribute('data-fb-type'));
+    });
     if (modal) modal.addEventListener('click', function (e) {
       if (e.target.hasAttribute('data-close')) closeModal();
     });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && modal && !modal.hidden) closeModal();
+    if (detail) detail.addEventListener('click', function (e) {
+      if (e.target.hasAttribute('data-close-detail')) closeDetail();
     });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (detail && !detail.hidden) closeDetail();
+      else if (modal && !modal.hidden) closeModal();
+    });
+
+    // 附件选择（单个 ≤ 2MB，最多 6 个，存为 base64）
+    if (filePickEl) filePickEl.addEventListener('click', function () { if (fileInput) fileInput.click(); });
+    if (fileListEl) fileListEl.addEventListener('click', function (e) {
+      var rm = e.target.closest('button[data-file-remove]');
+      if (!rm) return;
+      var idx = parseInt(rm.getAttribute('data-file-remove'), 10);
+      if (!isNaN(idx)) { pendingFiles.splice(idx, 1); renderFileList(); }
+    });
+    if (fileInput) fileInput.addEventListener('change', function () {
+      var files = fileInput.files;
+      for (var i = 0; i < files.length && pendingFiles.length < 6; i++) {
+        (function (file) {
+          if (file.size > 2 * 1024 * 1024) { if (typeof alert !== 'undefined') alert('附件「' + file.name + '」超过 2MB，已跳过'); return; }
+          var reader = new FileReader();
+          reader.onload = function () {
+            pendingFiles.push({ name: file.name, size: file.size, type: file.type, dataUrl: reader.result });
+            renderFileList();
+          };
+          reader.readAsDataURL(file);
+        })(files[i]);
+      }
+      fileInput.value = '';
+    });
+
     if (form) form.addEventListener('submit', function (e) {
       e.preventDefault();
       var title = (titleInput.value || '').trim();
       if (!title) { if (titleInput) titleInput.focus(); return; }
-      var typeEl = form.querySelector('input[name="fb-type"]:checked');
-      var type = (typeEl && typeEl.value) || '问题';
+      var type = currentType;
       var author = (authorInput.value || '').trim() || '匿名用户';
       saveAuthor(author);
-      list.unshift({ id: nextId(), title: title, type: type, status: 'open', author: author, createdAt: Date.now(), comments: 0, likes: 0, replied: false });
+      var item = {
+        id: nextId(), title: title, type: type, status: 'open', author: author,
+        createdAt: Date.now(), comments: 0, likes: 0, replied: false,
+        project: (projectInput.value || '').trim(),
+        attachments: pendingFiles.slice()
+      };
+      if (type === '问题') {
+        item.steps = (stepsInput.value || '').trim();
+        item.expected = (expectedInput.value || '').trim();
+        item.actual = (actualInput.value || '').trim();
+        var freqEl = form.querySelector('input[name="fb-freq"]:checked');
+        item.frequency = (freqEl && freqEl.value) || '每次';
+        item.env = (envInput.value || '').trim();
+      } else {
+        item.suggestion = (suggestionInput.value || '').trim();
+        item.reason = (reasonInput.value || '').trim();
+      }
+      list.unshift(item);
       saveList(list);
       closeModal();
       // 新反馈默认回到「全部 / 最新提交」，保证立即可见
