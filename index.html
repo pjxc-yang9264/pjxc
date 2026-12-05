@@ -2001,35 +2001,85 @@
 
   <script>
   (function () {
-    var LIST_KEY = 'pojie_feedback_list';
-    var LIKE_KEY = 'pojie_feedback_likes';
-    var AUTHOR_KEY = 'pojie_feedback_author';
-    var VERSION_KEY = 'pojie_feedback_ver';
-    var CURRENT_VER = '2';
+    // ===== 反馈中心：数据存储在 GitHub Issues（公开仓库，所有人可见）=====
+    // 需要一个 GitHub fine-grained PAT：
+    //   生成地址 https://github.com/settings/tokens?type=beta
+    //   Repository access → Only select repositories → pjxc-yang9264/pjxc
+    //   Permissions → Issues: Read and write；Contents: Read and write（用于上传附件）
+    //   生成后把 token 粘贴到下面 GITHUB_TOKEN
+    var OWNER = 'pjxc-yang9264';
+    var REPO = 'pjxc';
+    var GITHUB_TOKEN = '__REPLACE_WITH_GITHUB_TOKEN__';
+    var FEEDBACK_LABEL = 'feedback';
+    var ASSET_DIR = 'feedback-assets';
+    var API_BASE = 'https://api.github.com';
 
-    // 站点当前暂无真实反馈：不自动播种示例数据，初始为空并展示空状态。
-    // 版本升级时清理旧版本残留的示例数据（目前无真实反馈，清空安全）。
-    try {
-      if (localStorage.getItem(VERSION_KEY) !== CURRENT_VER) {
-        localStorage.removeItem(LIST_KEY);
-        localStorage.removeItem(LIKE_KEY);
-        localStorage.removeItem(AUTHOR_KEY);
-        localStorage.setItem(VERSION_KEY, CURRENT_VER);
-      }
-    } catch (e) {}
+    var LIKE_KEY = 'pojie_feedback_likes';    // 本地记录已点赞的 issue 号
+    var AUTHOR_KEY = 'pojie_feedback_author'; // 本地记住昵称
 
-    function loadList() {
-      try {
-        var raw = localStorage.getItem(LIST_KEY);
-        if (raw) { var arr = JSON.parse(raw); if (Array.isArray(arr)) return arr; }
-      } catch (e) {}
-      return [];
-    }
-    function saveList(a) { try { localStorage.setItem(LIST_KEY, JSON.stringify(a)); } catch (e) {} }
     function loadLiked() { try { return JSON.parse(localStorage.getItem(LIKE_KEY) || '[]'); } catch (e) { return []; } }
     function saveLiked(a) { try { localStorage.setItem(LIKE_KEY, JSON.stringify(a)); } catch (e) {} }
     function loadAuthor() { try { return localStorage.getItem(AUTHOR_KEY) || ''; } catch (e) { return ''; } }
     function saveAuthor(v) { try { localStorage.setItem(AUTHOR_KEY, v); } catch (e) {} }
+
+    function ghHeaders() {
+      return {
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + GITHUB_TOKEN,
+        'User-Agent': 'pjxc-feedback'
+      };
+    }
+    async function gh(method, path, body) {
+      var res = await fetch(API_BASE + path, {
+        method: method, headers: ghHeaders(), body: body ? JSON.stringify(body) : undefined
+      });
+      if (res.status === 204) return null;
+      var data = null;
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok) throw new Error((data && data.message) || ('HTTP ' + res.status));
+      return data;
+    }
+    // issue body 末尾内嵌 <!--feedback-data:{...}-->，供前端还原结构化字段
+    function extractData(body) {
+      var m = /<!--feedback-data:([\s\S]*?)-->/.exec(body || '');
+      if (!m) return {};
+      try { return JSON.parse(m[1]); } catch (e) { return {}; }
+    }
+    function issueToItem(issue) {
+      var d = extractData(issue.body);
+      var labels = (issue.labels || []).map(function (l) { return l.name; });
+      var type = labels.indexOf('建议') !== -1 ? '建议' : '问题';
+      return {
+        id: issue.number,
+        title: issue.title,
+        type: type,
+        status: issue.state, // open / closed
+        author: d.author || (issue.user && issue.user.login) || '匿名用户',
+        createdAt: new Date(issue.created_at).getTime(),
+        comments: issue.comments || 0,
+        likes: (issue.reactions && issue.reactions['+1']) || 0,
+        replied: (issue.comments || 0) > 0,
+        project: d.project || '',
+        steps: d.steps || '', expected: d.expected || '', actual: d.actual || '',
+        frequency: d.frequency || '', env: d.env || '',
+        suggestion: d.suggestion || '', reason: d.reason || '',
+        attachments: Array.isArray(d.attachments) ? d.attachments : []
+      };
+    }
+    async function loadList() {
+      loadError = null;
+      try {
+        var issues = await gh('GET', '/repos/' + OWNER + '/' + REPO + '/issues?labels=' +
+          encodeURIComponent(FEEDBACK_LABEL) + '&state=all&per_page=100&sort=created&direction=desc');
+        list = (issues || []).filter(function (i) { return !i.pull_request; }).map(issueToItem);
+      } catch (e) {
+        loadError = e.message;
+        list = [];
+      }
+      loaded = true;
+      render();
+    }
 
     function timeAgo(ts) {
       var diff = Date.now() - ts, m = Math.floor(diff / 60000);
@@ -2050,7 +2100,8 @@
     }
 
     var state = { filter: 'all', sort: 'newest' };
-    var list = loadList(), liked = loadLiked();
+    var list = [], liked = loadLiked();
+    var loaded = false, loadError = null;
 
     var listEl = document.getElementById('fb-list');
     var statsEl = document.getElementById('fb-stats');
@@ -2098,7 +2149,10 @@
         '<span><b>' + list.length + '</b> 全部</span>';
 
       if (!items.length) {
-        listEl.innerHTML = '<li class="fb-empty">暂无相关反馈，点击右上角「新建反馈」来说点什么吧。</li>';
+        var tip = '暂无相关反馈，点击右上角「新建反馈」来说点什么吧。';
+        if (!loaded) tip = '加载中…';
+        else if (loadError) tip = '加载失败：' + loadError + '（请检查网络或 GitHub Token 配置）';
+        listEl.innerHTML = '<li class="fb-empty">' + esc(tip) + '</li>';
         return;
       }
       listEl.innerHTML = items.map(function (it) {
@@ -2139,20 +2193,24 @@
     });
     if (sortEl) sortEl.addEventListener('change', function () { state.sort = sortEl.value; render(); });
 
-    // 点赞 / 查看详情（事件委托）
-    if (listEl) listEl.addEventListener('click', function (e) {
+    // 点赞（GitHub +1 reaction，共享计数） / 查看详情（事件委托）
+    if (listEl) listEl.addEventListener('click', async function (e) {
       var likeBtn = e.target.closest('.fb-like');
       if (likeBtn) {
         var id = parseInt(likeBtn.getAttribute('data-like'), 10);
         if (isNaN(id)) return;
+        if (liked.indexOf(id) !== -1) return; // 已点赞，不重复
         var it = null;
         for (var i = 0; i < list.length; i++) { if (list[i].id === id) { it = list[i]; break; } }
         if (!it) return;
-        var idx = liked.indexOf(id);
-        if (idx === -1) { liked.push(id); it.likes += 1; }
-        else { liked.splice(idx, 1); it.likes = Math.max(0, it.likes - 1); }
-        saveList(list); saveLiked(liked);
-        render();
+        liked.push(id); saveLiked(liked); it.likes += 1; render(); // 乐观更新
+        try {
+          await gh('POST', '/repos/' + OWNER + '/' + REPO + '/issues/' + id + '/reactions', { content: '+1' });
+        } catch (err) {
+          var i2 = liked.indexOf(id); if (i2 !== -1) liked.splice(i2, 1);
+          saveLiked(liked); it.likes = Math.max(0, it.likes - 1); render();
+          alert('点赞失败：' + err.message);
+        }
         return;
       }
       var item = e.target.closest('.fb-item');
@@ -2230,9 +2288,9 @@
         html += '<h4>附件</h4>';
         it.attachments.forEach(function (f) {
           if (/^image\//.test(f.type || '')) {
-            html += '<p><img src="' + esc(f.dataUrl) + '" alt="' + esc(f.name) + '"></p>';
+            html += '<p><img src="' + esc(f.url) + '" alt="' + esc(f.name) + '" style="max-width:100%;border-radius:8px"></p>';
           } else {
-            html += '<p><a href="' + esc(f.dataUrl) + '" download="' + esc(f.name) + '">' + esc(f.name) + '</a></p>';
+            html += '<p><a href="' + esc(f.url) + '" download="' + esc(f.name) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a></p>';
           }
         });
       }
@@ -2271,7 +2329,7 @@
       var files = fileInput.files;
       for (var i = 0; i < files.length && pendingFiles.length < 6; i++) {
         (function (file) {
-          if (file.size > 2 * 1024 * 1024) { if (typeof alert !== 'undefined') alert('附件「' + file.name + '」超过 2MB，已跳过'); return; }
+          if (file.size > 10 * 1024 * 1024) { if (typeof alert !== 'undefined') alert('附件「' + file.name + '」超过 10MB，已跳过'); return; }
           var reader = new FileReader();
           reader.onload = function () {
             pendingFiles.push({ name: file.name, size: file.size, type: file.type, dataUrl: reader.result });
@@ -2283,43 +2341,94 @@
       fileInput.value = '';
     });
 
-    if (form) form.addEventListener('submit', function (e) {
+    // 把附件上传到仓库 feedback-assets/ 目录，返回可公开访问的 raw URL
+    async function uploadAttachment(file) {
+      var b64 = (file.dataUrl || '').split(',')[1] || '';
+      var safeName = String(file.name).replace(/[^\w.\-]+/g, '_').slice(0, 60) || 'file';
+      var path = ASSET_DIR + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '_' + safeName;
+      var r = await gh('PUT', '/repos/' + OWNER + '/' + REPO + '/contents/' + encodeURIComponent(path), {
+        message: '反馈附件：' + file.name,
+        content: b64
+      });
+      return { name: file.name, type: file.type || '', url: r.content.download_url };
+    }
+    function buildBody(type, data) {
+      var md = '';
+      if (data.project) md += '**使用项目：** ' + data.project + '\n\n';
+      md += '**提交者：** ' + (data.author || '匿名用户') + '\n\n';
+      if (type === '问题') {
+        if (data.steps) md += '**复现步骤**\n' + data.steps + '\n\n';
+        if (data.expected) md += '**期望结果**\n' + data.expected + '\n\n';
+        if (data.actual) md += '**实际结果**\n' + data.actual + '\n\n';
+        if (data.frequency) md += '**出现频率：** ' + data.frequency + '\n\n';
+        if (data.env) md += '**运行环境：** ' + data.env + '\n\n';
+      } else {
+        if (data.suggestion) md += '**期望的内容**\n' + data.suggestion + '\n\n';
+        if (data.reason) md += '**缘由**\n' + data.reason + '\n\n';
+      }
+      if (data.attachments && data.attachments.length) {
+        md += '**附件**\n';
+        data.attachments.forEach(function (f) {
+          if (/^image\//.test(f.type || '')) md += '![ ' + f.name + '](' + f.url + ')\n';
+          else md += '- [' + f.name + '](' + f.url + ')\n';
+        });
+        md += '\n';
+      }
+      md += '<!--feedback-data:' + JSON.stringify(data) + '-->';
+      return md;
+    }
+
+    if (form) form.addEventListener('submit', async function (e) {
       e.preventDefault();
       var title = (titleInput.value || '').trim();
       if (!title) { if (titleInput) titleInput.focus(); return; }
       var type = currentType;
       var author = (authorInput.value || '').trim() || '匿名用户';
-      saveAuthor(author);
-      var item = {
-        id: nextId(), title: title, type: type, status: 'open', author: author,
-        createdAt: Date.now(), comments: 0, likes: 0, replied: false,
-        project: (projectInput.value || '').trim(),
-        attachments: pendingFiles.slice()
-      };
-      if (type === '问题') {
-        item.steps = (stepsInput.value || '').trim();
-        item.expected = (expectedInput.value || '').trim();
-        item.actual = (actualInput.value || '').trim();
-        var freqEl = form.querySelector('input[name="fb-freq"]:checked');
-        item.frequency = (freqEl && freqEl.value) || '每次';
-        item.env = (envInput.value || '').trim();
-      } else {
-        item.suggestion = (suggestionInput.value || '').trim();
-        item.reason = (reasonInput.value || '').trim();
+      var submitBtn = form.querySelector('button[type="submit"]');
+      var oldBtnText = '';
+      if (submitBtn) { oldBtnText = submitBtn.textContent; submitBtn.disabled = true; submitBtn.textContent = '提交中…'; }
+      try {
+        // 1. 上传附件到仓库（失败的附件自动跳过）
+        var attachments = [];
+        for (var i = 0; i < pendingFiles.length; i++) {
+          try { attachments.push(await uploadAttachment(pendingFiles[i])); } catch (err) {}
+        }
+        // 2. 组装结构化字段
+        var data = { author: author, project: (projectInput.value || '').trim(), attachments: attachments };
+        if (type === '问题') {
+          data.steps = (stepsInput.value || '').trim();
+          data.expected = (expectedInput.value || '').trim();
+          data.actual = (actualInput.value || '').trim();
+          var freqEl = form.querySelector('input[name="fb-freq"]:checked');
+          data.frequency = (freqEl && freqEl.value) || '每次';
+          data.env = (envInput.value || '').trim();
+        } else {
+          data.suggestion = (suggestionInput.value || '').trim();
+          data.reason = (reasonInput.value || '').trim();
+        }
+        // 3. 创建 GitHub issue（带 feedback + 类型 标签）
+        var issue = await gh('POST', '/repos/' + OWNER + '/' + REPO + '/issues', {
+          title: title, body: buildBody(type, data), labels: [FEEDBACK_LABEL, type]
+        });
+        saveAuthor(author);
+        list.unshift(issueToItem(issue)); // 乐观插入，提交后立即可见
+        closeModal();
+        state.filter = 'all'; state.sort = 'newest';
+        if (sortEl) sortEl.value = 'newest';
+        if (tabsEl) Array.prototype.forEach.call(tabsEl.querySelectorAll('.fb-tab'), function (b) {
+          b.classList.toggle('is-active', b.getAttribute('data-filter') === 'all');
+        });
+        render();
+        // GitHub 标签过滤索引有几秒延迟，3 秒后后台刷新同步最新数据
+        setTimeout(loadList, 3000);
+      } catch (err) {
+        alert('提交失败：' + err.message);
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldBtnText; }
       }
-      list.unshift(item);
-      saveList(list);
-      closeModal();
-      // 新反馈默认回到「全部 / 最新提交」，保证立即可见
-      state.filter = 'all'; state.sort = 'newest';
-      if (sortEl) sortEl.value = 'newest';
-      if (tabsEl) Array.prototype.forEach.call(tabsEl.querySelectorAll('.fb-tab'), function (b) {
-        b.classList.toggle('is-active', b.getAttribute('data-filter') === 'all');
-      });
-      render();
     });
 
-    render();
+    loadList();
   })();
   </script>
 </body>
