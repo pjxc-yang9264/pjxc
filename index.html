@@ -1436,6 +1436,7 @@
     <div class="wrap footer-inner">
       <p>© <span id="year">2025</span> 破界新程工作室 · 保留所有权利</p>
       <p>累计访问 <span id="visit-count" class="visit-count" aria-label="累计访问次数">…</span> 次</p>
+      <p>您的专属ID <span id="visitor-id" class="visit-count" aria-label="您的专属访客ID">…</span></p>
       <p>PoJie Studio</p>
     </div>
   </footer>
@@ -1769,6 +1770,69 @@
           .catch(fallBackToLocal);
       } else {
         fallBackToLocal();
+      }
+    }
+
+    // 12) 专属访客ID：每位访客按「首次访问顺序」获得全局唯一序号，
+    //     格式 = 年月日(YYMMDD) + 序号(至少两位)，如 26120149；
+    //     序号由远端服务端原子递增（并发安全，绝不重号），本地持久化，回访复用同一ID。
+    var visitorEl = document.getElementById('visitor-id');
+    if (visitorEl) {
+      // —— 可替换配置：换自建接口时只改这一处 ——
+      var VID_NS = 'pojie-studio';
+      var VID_KEY = 'visitor-seq';                                  // 独立计数器：仅新访客首次访问时 +1
+      var VID_ENDPOINT =
+        'https://tallywire.cronpulse.workers.dev/hit/' + VID_NS + '/' + VID_KEY;
+      var VID_STORE = 'pojie_visitor_id';                           // localStorage 持久化键
+      var VID_MAX_RETRY = 2;                                        // 首次分配失败后的重试次数
+
+      function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+      // 本地日期前缀：YYMMDD（如 2026-12-01 → "261201"）
+      function vidDatePrefix(d) {
+        return String(d.getFullYear()).slice(-2) + pad2(d.getMonth() + 1) + pad2(d.getDate());
+      }
+
+      function renderVid(text) { visitorEl.textContent = text; }
+
+      // 1) 回访复用：本地已有专属ID则直接展示，不再请求新序号（保证一人一号、不重复消耗序号）
+      var savedVid = '';
+      try { savedVid = localStorage.getItem(VID_STORE) || ''; } catch (e) {}
+
+      if (savedVid) {
+        renderVid(savedVid);
+      } else {
+        renderVid('获取中…');
+
+        var vidAttempts = 0;
+        function assignVid() {
+          if (!window.fetch) { renderVid('暂不支持'); return; }
+          fetch(VID_ENDPOINT, { method: 'GET', mode: 'cors', cache: 'no-store' })
+            .then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (data) {
+              // 服务端原子递增返回的新值，即该访客的全局序号（第1人=1，第2人=2……）
+              if (data && typeof data.value === 'number' && data.value > 0) {
+                var seq = String(data.value);
+                if (seq.length < 2) { seq = '0' + seq; }              // 序号至少两位：1→01，49→49，100→100
+                var id = vidDatePrefix(new Date()) + seq;            // 例：261201 + 49 = 26120149
+                try { localStorage.setItem(VID_STORE, id); } catch (e) {}
+                renderVid(id);
+              } else {
+                vidRetryOrFail();
+              }
+            })
+            .catch(vidRetryOrFail);
+        }
+        function vidRetryOrFail() {
+          vidAttempts += 1;
+          if (vidAttempts < VID_MAX_RETRY) {
+            setTimeout(assignVid, 1200);                              // 短暂退避后重试
+          } else {
+            // 不写本地ID：避免在无法确保护号唯一时发出可能重号的编号，联网后刷新可重新获取
+            renderVid('获取失败，请刷新重试');
+          }
+        }
+        assignVid();
       }
     }
   </script>
