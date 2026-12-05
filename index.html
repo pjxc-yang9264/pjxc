@@ -1016,6 +1016,49 @@
       font-weight: 600;
     }
 
+    /* 用户名：展示名 + 修改按钮 + 编辑输入框 */
+    .username-btn {
+      margin-left: 8px;
+      padding: 2px 10px;
+      font-size: .74rem;
+      letter-spacing: .04em;
+      color: var(--accent-deep);
+      background-color: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      cursor: pointer;
+      transition: color .25s var(--ease), border-color .25s var(--ease),
+        background-color .25s var(--ease);
+    }
+    .username-btn:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .username-btn:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+    .username-editor {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .username-editor input {
+      width: 9em;
+      padding: 3px 8px;
+      font-size: .82rem;
+      font-family: var(--sans);
+      color: var(--ink);
+      background-color: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: 6px;
+      outline: none;
+    }
+    .username-editor input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--tint);
+    }
+
     /* ============================================================
        动效系统
        1) 滚动渐入：仅 JS 可用时启用初始隐藏（无 JS 直接可见）
@@ -1436,7 +1479,15 @@
     <div class="wrap footer-inner">
       <p>© <span id="year">2025</span> 破界新程工作室 · 保留所有权利</p>
       <p>累计访问 <span id="visit-count" class="visit-count" aria-label="累计访问次数">…</span> 次</p>
-      <p>您的专属ID <span id="visitor-id" class="visit-count" aria-label="您的专属访客ID">…</span></p>
+      <p>用户名
+        <span id="username-text" class="visit-count" aria-label="当前用户名">…</span>
+        <button type="button" id="username-edit" class="username-btn" aria-label="修改用户名">修改</button>
+        <span id="username-editor" class="username-editor" hidden>
+          <input id="username-input" type="text" maxlength="20" autocomplete="off" aria-label="输入新用户名">
+          <button type="button" id="username-save" class="username-btn">保存</button>
+          <button type="button" id="username-cancel" class="username-btn">取消</button>
+        </span>
+      </p>
       <p>PoJie Studio</p>
     </div>
   </footer>
@@ -1773,66 +1824,132 @@
       }
     }
 
-    // 12) 专属访客ID：每位访客按「首次访问顺序」获得全局唯一序号，
-    //     格式 = 年月日(YYMMDD) + 序号(至少两位)，如 26120149；
-    //     序号由远端服务端原子递增（并发安全，绝不重号），本地持久化，回访复用同一ID。
-    var visitorEl = document.getElementById('visitor-id');
-    if (visitorEl) {
+    // 12) 用户名：替代原「专属ID」。
+    //     · 初始用户名 = 该访客的访问序号（第1人=1，第2人=2……，服务端原子计数，天然不重复）
+    //     · 用户可自定义；自定义时必须在「服务端原子注册表」里抢占成功才落地，确保全局不重名
+    //     · 用户名存入 localStorage，同一用户每次打开都一样
+    var usernameText = document.getElementById('username-text');
+    var usernameEdit = document.getElementById('username-edit');
+    var usernameEditor = document.getElementById('username-editor');
+    var usernameInput = document.getElementById('username-input');
+    var usernameSave = document.getElementById('username-save');
+    var usernameCancel = document.getElementById('username-cancel');
+    if (usernameText) {
       // —— 可替换配置：换自建接口时只改这一处 ——
-      var VID_NS = 'pojie-studio';
-      var VID_KEY = 'visitor-seq';                                  // 独立计数器：仅新访客首次访问时 +1
-      var VID_ENDPOINT =
-        'https://tallywire.cronpulse.workers.dev/hit/' + VID_NS + '/' + VID_KEY;
-      var VID_STORE = 'pojie_visitor_id';                           // localStorage 持久化键
-      var VID_MAX_RETRY = 2;                                        // 首次分配失败后的重试次数
+      var UNAME_BASE = 'https://tallywire.cronpulse.workers.dev';
+      var UNAME_SEQ_NS = 'pojie-studio';
+      var UNAME_SEQ_KEY = 'visitor-seq';     // 新访客序号：仅首次访问时 +1（第1人=1，第2人=2……）
+      var UNAME_REG_NS = 'pojie-usernames';  // 用户名注册表：用原子递增实现「先到先得、绝不重名」
+      var UNAME_STORE = 'pojie_username';
+      var UNAME_RETRY = 2;
 
-      function pad2(n) { return (n < 10 ? '0' : '') + n; }
+      function renderName(text) { usernameText.textContent = text; }
 
-      // 本地日期前缀：YYMMDD（如 2026-12-01 → "261201"）
-      function vidDatePrefix(d) {
-        return String(d.getFullYear()).slice(-2) + pad2(d.getMonth() + 1) + pad2(d.getDate());
+      // 在服务端「原子占用」一个名字：返回 true 表示抢占成功（全局唯一），
+      // false 表示已被占用。首次 hit 返回 value===1（原子递增，并发下只有一人拿到 1）。
+      function claimName(name) {
+        var url = UNAME_BASE + '/hit/' + UNAME_REG_NS + '/' + encodeURIComponent(name);
+        return fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (data) {
+            return !!(data && typeof data.value === 'number' && data.value === 1);
+          });
       }
 
-      function renderVid(text) { visitorEl.textContent = text; }
+      // —— 编辑态切换 ——
+      function enterEdit() {
+        usernameInput.value = usernameText.textContent;
+        usernameEditor.hidden = false;
+        usernameText.hidden = true;
+        if (usernameEdit) usernameEdit.hidden = true;
+        setTimeout(function () { usernameInput.focus(); usernameInput.select(); }, 0);
+      }
+      function exitEdit() {
+        usernameEditor.hidden = true;
+        usernameText.hidden = false;
+        if (usernameEdit) usernameEdit.hidden = false;
+      }
 
-      // 1) 回访复用：本地已有专属ID则直接展示，不再请求新序号（保证一人一号、不重复消耗序号）
-      var savedVid = '';
-      try { savedVid = localStorage.getItem(VID_STORE) || ''; } catch (e) {}
+      // 保存自定义用户名：必须通过服务端唯一性校验，失败绝不落地（避免重名）
+      function saveUsername() {
+        var raw = usernameInput.value.replace(/^\s+|\s+$/g, '');
+        if (!raw) { showToast('用户名不能为空'); return; }
+        if (!/^[\w\u4e00-\u9fa5\-]{1,20}$/.test(raw)) {
+          showToast('用户名仅支持中英文、数字、下划线、短横线，1-20 个字符'); return;
+        }
+        if (raw === usernameText.textContent) { exitEdit(); return; }
+        usernameSave.disabled = true;
+        claimName(raw).then(function (ok) {
+          usernameSave.disabled = false;
+          if (ok) {
+            try { localStorage.setItem(UNAME_STORE, raw); } catch (e) {}
+            renderName(raw);
+            exitEdit();
+            showToast('用户名已更新：' + raw);
+          } else {
+            showToast('该用户名已被占用，请换一个');
+          }
+        }).catch(function () {
+          usernameSave.disabled = false;
+          // 网络异常时不放行：无法确认唯一性，避免发出可能重名的用户名
+          showToast('网络异常，暂时无法设置，请稍后重试');
+        });
+      }
 
-      if (savedVid) {
-        renderVid(savedVid);
+      if (usernameEdit) usernameEdit.addEventListener('click', enterEdit);
+      if (usernameCancel) usernameCancel.addEventListener('click', exitEdit);
+      if (usernameSave) usernameSave.addEventListener('click', saveUsername);
+      if (usernameInput) {
+        usernameInput.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); saveUsername(); }
+          else if (e.key === 'Escape') { exitEdit(); }
+        });
+      }
+
+      // 1) 回访复用：本地已有用户名则直接展示（同一用户每次打开都一样）
+      var savedName = '';
+      try { savedName = localStorage.getItem(UNAME_STORE) || ''; } catch (e) {}
+
+      if (savedName) {
+        renderName(savedName);
       } else {
-        renderVid('获取中…');
+        // 2) 新访客：初始用户名 = 访问序号（原子唯一），并在注册表声明占用，防止被自定义用户抢占
+        renderName('获取中…');
+        var uAttempts = 0;
 
-        var vidAttempts = 0;
-        function assignVid() {
-          if (!window.fetch) { renderVid('暂不支持'); return; }
-          fetch(VID_ENDPOINT, { method: 'GET', mode: 'cors', cache: 'no-store' })
+        function tryClaimDefault(n, guard) {
+          if (guard > 5) { retryAssign(); return; } // 极端兜底
+          claimName(String(n)).then(function (ok) {
+            if (ok) {
+              var def = String(n);
+              try { localStorage.setItem(UNAME_STORE, def); } catch (e) {}
+              renderName(def);
+            } else {
+              // 该数字已被占用（理论上不会发生），顺延下一个序号再试
+              tryClaimDefault(n + 1, guard + 1);
+            }
+          }).catch(retryAssign);
+        }
+        function retryAssign() {
+          uAttempts += 1;
+          if (uAttempts < UNAME_RETRY) { setTimeout(assignDefault, 1200); }
+          else { renderName('获取失败，请刷新重试'); } // 不落地，避免重名
+        }
+        function assignDefault() {
+          if (!window.fetch) { renderName('暂不支持'); return; }
+          var seqUrl = UNAME_BASE + '/hit/' + UNAME_SEQ_NS + '/' + UNAME_SEQ_KEY;
+          fetch(seqUrl, { method: 'GET', mode: 'cors', cache: 'no-store' })
             .then(function (res) { return res.ok ? res.json() : null; })
             .then(function (data) {
-              // 服务端原子递增返回的新值，即该访客的全局序号（第1人=1，第2人=2……）
               if (data && typeof data.value === 'number' && data.value > 0) {
-                var seq = String(data.value);
-                if (seq.length < 2) { seq = '0' + seq; }              // 序号至少两位：1→01，49→49，100→100
-                var id = vidDatePrefix(new Date()) + seq;            // 例：261201 + 49 = 26120149
-                try { localStorage.setItem(VID_STORE, id); } catch (e) {}
-                renderVid(id);
+                tryClaimDefault(data.value, 0);
               } else {
-                vidRetryOrFail();
+                retryAssign();
               }
             })
-            .catch(vidRetryOrFail);
+            .catch(retryAssign);
         }
-        function vidRetryOrFail() {
-          vidAttempts += 1;
-          if (vidAttempts < VID_MAX_RETRY) {
-            setTimeout(assignVid, 1200);                              // 短暂退避后重试
-          } else {
-            // 不写本地ID：避免在无法确保护号唯一时发出可能重号的编号，联网后刷新可重新获取
-            renderVid('获取失败，请刷新重试');
-          }
-        }
-        assignVid();
+        assignDefault();
       }
     }
   </script>
