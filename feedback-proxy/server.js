@@ -33,8 +33,8 @@ function corsHeaders(req, env) {
   const origin = req.headers.origin;
   const allowed = envOrigins(env);
   const headers = {
-    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type,X-Maintainer-Key',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin'
   };
@@ -142,6 +142,39 @@ async function feedbackIssue(env, id) {
     throw err;
   }
   return issue;
+}
+
+function hasMaintainerKey(req, env) {
+  const expected = text(env.MAINTAINER_KEY, 256);
+  if (!expected) return false;
+  const actual = Buffer.from(String(req.headers['x-maintainer-key'] || ''));
+  const target = Buffer.from(expected);
+  return actual.length === target.length && crypto.timingSafeEqual(actual, target);
+}
+
+function requireMaintainer(req, env) {
+  if (!env.MAINTAINER_KEY) {
+    const err = new Error('服务端尚未配置维护者密钥');
+    err.status = 503;
+    throw err;
+  }
+  if (!hasMaintainerKey(req, env)) {
+    const err = new Error('维护者密钥无效');
+    err.status = 401;
+    throw err;
+  }
+}
+
+function cleanCommentBody(value) {
+  return text(value, 8000)
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<!--|-->/g, '')
+    .trim().slice(0, 4000);
+}
+
+function buildCommentBody(body, author, role) {
+  const metadata = JSON.stringify({ author, role }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+  return `${body}\n\n<!--feedback-comment:${metadata}-->`;
 }
 
 function buildBody(type, data) {
@@ -264,12 +297,55 @@ async function route(req, res, env) {
     return send(res, 201, { name, type, url: result.content.download_url }, headers);
   }
 
+  if (url.pathname === '/api/maintainer' && req.method === 'GET') {
+    requireMaintainer(req, env);
+    return send(res, 200, { ok: true }, headers);
+  }
+
   let match = /^\/api\/feedback\/(\d+)\/comments$/.exec(url.pathname);
   if (match && req.method === 'GET') {
     const id = Number(match[1]);
     await feedbackIssue(env, id);
     const comments = await gh(env, 'GET', `/issues/${id}/comments?per_page=100`);
     return send(res, 200, comments, headers);
+  }
+
+  if (match && req.method === 'POST') {
+    const id = Number(match[1]);
+    const maintainer = req.headers['x-maintainer-key'] !== undefined;
+    if (maintainer) requireMaintainer(req, env);
+    await feedbackIssue(env, id);
+    const input = await readJson(req, MAX_JSON_BYTES);
+    const body = cleanCommentBody(input.body);
+    if (!body) return fail(res, 400, '评论内容不能为空', headers);
+    const role = maintainer ? 'maintainer' : 'visitor';
+    const author = maintainer ? '维护者' : (text(input.author, 40) || '匿名用户');
+    const comment = await gh(env, 'POST', `/issues/${id}/comments`, {
+      body: buildCommentBody(body, author, role)
+    });
+    return send(res, 201, comment, headers);
+  }
+
+  match = /^\/api\/feedback\/(\d+)\/status$/.exec(url.pathname);
+  if (match && req.method === 'PATCH') {
+    requireMaintainer(req, env);
+    const id = Number(match[1]);
+    const issue = await feedbackIssue(env, id);
+    const input = await readJson(req, 1024);
+    if (!['open', 'processing', 'completed', 'not_planned'].includes(input.status)) {
+      return fail(res, 400, '反馈状态无效', headers);
+    }
+    const labels = (issue.labels || []).map(l => typeof l === 'string' ? l : l.name)
+      .filter(name => name && name !== '处理中');
+    if (input.status === 'processing') labels.push('处理中');
+    const update = { labels };
+    if (input.status === 'open' || input.status === 'processing') update.state = 'open';
+    else {
+      update.state = 'closed';
+      update.state_reason = input.status;
+    }
+    const updated = await gh(env, 'PATCH', `/issues/${id}`, update);
+    return send(res, 200, updated, headers);
   }
 
   match = /^\/api\/feedback\/(\d+)\/reactions$/.exec(url.pathname);

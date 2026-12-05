@@ -1293,6 +1293,36 @@
     /* 维护者回复：沿用详情排版，左侧竖线区分于反馈正文 */
     .fb-reply { margin: 8px 0 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--line-strong); }
     .fb-reply-meta { font-size: 12px; color: var(--ink-faint); margin-bottom: 2px; }
+    .fb-reply-role { color: var(--accent-deep); margin-right: 5px; }
+    .fb-comment-form { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .fb-comment-form h4 { margin: 0 0 10px; font-size: 14px; }
+    .fb-comment-form input, .fb-maintainer-form input {
+      width: 100%; box-sizing: border-box; padding: 8px 11px; border-radius: 9px;
+      border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink);
+      font: inherit; font-size: 13px; outline: none;
+    }
+    .fb-comment-form input:focus, .fb-maintainer-form input:focus,
+    .fb-comment-form textarea:focus { border-color: var(--accent); }
+    .fb-comment-form textarea {
+      width: 100%; box-sizing: border-box; min-height: 72px; margin-top: 8px; padding: 8px 11px;
+      border: 1px solid var(--line-strong); border-radius: 9px; background: var(--paper);
+      color: var(--ink); font: inherit; font-size: 13px; resize: vertical; outline: none;
+    }
+    .fb-comment-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+    .fb-comment-tip { color: var(--ink-faint); font-size: 11px; }
+    .fb-maintainer { margin-top: 12px; }
+    .fb-maintainer-form { display: flex; gap: 8px; margin-top: 10px; }
+    .fb-maintainer-form[hidden], .fb-maintainer-tools[hidden], .fb-maintainer-entry[hidden] { display: none; }
+    .fb-maintainer-tools { padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--tint); }
+    .fb-maintainer-heading { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--accent-deep); }
+    .fb-maintainer-logout { border: none; background: none; color: var(--ink-faint); cursor: pointer; font: inherit; font-size: 12px; }
+    .fb-status-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .fb-status-action {
+      border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-soft);
+      border-radius: 8px; padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer;
+    }
+    .fb-status-action:hover { border-color: var(--accent); color: var(--accent-deep); }
+    .fb-status-action:disabled, .fb-btn:disabled { opacity: .6; cursor: wait; }
     .fb-detail-tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 500; margin-left: 8px; vertical-align: middle; }
     .fb-detail-tag.\问题 { background: rgba(214, 73, 73, .13); color: #d64949; }
     .fb-detail-tag.\建议 { background: rgba(73, 130, 214, .13); color: #4982d6; }
@@ -2008,6 +2038,23 @@
     <div class="fb-modal-card" role="dialog" aria-modal="true" aria-labelledby="fb-detail-title">
       <h3 id="fb-detail-title">反馈详情</h3>
       <div class="fb-detail-body" id="fb-detail-body"></div>
+      <form class="fb-comment-form" id="fb-comment-form">
+        <h4>参与讨论</h4>
+        <input type="text" id="fb-comment-author" maxlength="40" placeholder="昵称（可选）" aria-label="评论昵称">
+        <textarea id="fb-comment-body" maxlength="4000" placeholder="补充信息或追问处理进展" required aria-label="评论内容"></textarea>
+        <div class="fb-comment-actions">
+          <span class="fb-comment-tip">请友善交流，不要提交密码等敏感信息</span>
+          <button type="submit" class="fb-btn fb-btn-primary">发表评论</button>
+        </div>
+      </form>
+      <div class="fb-maintainer">
+        <button type="button" class="fb-btn fb-btn-ghost fb-maintainer-entry" id="fb-maintainer-entry">维护者入口</button>
+        <form class="fb-maintainer-form" id="fb-maintainer-form" hidden>
+          <input type="password" id="fb-maintainer-key" maxlength="256" placeholder="维护者密钥" required aria-label="维护者密钥">
+          <button type="submit" class="fb-btn fb-btn-primary">验证</button>
+        </form>
+        <div class="fb-maintainer-tools" id="fb-maintainer-tools" hidden></div>
+      </div>
       <div class="fb-actions">
         <button type="button" class="fb-btn fb-btn-ghost" data-close-detail>关闭</button>
       </div>
@@ -2022,16 +2069,21 @@
 
     var LIKE_KEY = 'pojie_feedback_likes';    // 本地记录已点赞的 issue 号
     var AUTHOR_KEY = 'pojie_feedback_author'; // 本地记住昵称
+    var MAINTAINER_KEY = 'pojie_feedback_maintainer_key'; // 仅当前标签页会话有效
 
     function loadLiked() { try { return JSON.parse(localStorage.getItem(LIKE_KEY) || '[]'); } catch (e) { return []; } }
     function saveLiked(a) { try { localStorage.setItem(LIKE_KEY, JSON.stringify(a)); } catch (e) {} }
     function loadAuthor() { try { return localStorage.getItem(AUTHOR_KEY) || ''; } catch (e) { return ''; } }
     function saveAuthor(v) { try { localStorage.setItem(AUTHOR_KEY, v); } catch (e) {} }
+    function loadMaintainerKey() { try { return sessionStorage.getItem(MAINTAINER_KEY) || ''; } catch (e) { return ''; } }
+    function saveMaintainerKey(v) { try { sessionStorage.setItem(MAINTAINER_KEY, v); } catch (e) {} }
 
-    async function api(method, path, body) {
+    async function api(method, path, body, maintainerKey) {
+      var headers = { 'Accept': 'application/json', 'Content-Type': 'application/json' };
+      if (maintainerKey) headers['X-Maintainer-Key'] = maintainerKey;
       var res = await fetch(API_BASE + path, {
         method: method,
-        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+        headers: headers,
         body: body ? JSON.stringify(body) : undefined
       });
       if (res.status === 204) return null;
@@ -2055,6 +2107,8 @@
         title: issue.title,
         type: type,
         status: issue.state, // open / closed
+        stateReason: issue.state_reason || '',
+        processing: labels.indexOf('处理中') !== -1,
         author: d.author || (issue.user && issue.user.login) || '匿名用户',
         createdAt: new Date(issue.created_at).getTime(),
         comments: issue.comments || 0,
@@ -2124,6 +2178,16 @@
     var fileListEl = document.getElementById('fb-file-list');
     var detail = document.getElementById('fb-detail');
     var detailBody = document.getElementById('fb-detail-body');
+    var commentForm = document.getElementById('fb-comment-form');
+    var commentAuthor = document.getElementById('fb-comment-author');
+    var commentBody = document.getElementById('fb-comment-body');
+    var maintainerEntry = document.getElementById('fb-maintainer-entry');
+    var maintainerForm = document.getElementById('fb-maintainer-form');
+    var maintainerKeyInput = document.getElementById('fb-maintainer-key');
+    var maintainerTools = document.getElementById('fb-maintainer-tools');
+    var currentDetailId = 0;
+    var maintainerKey = loadMaintainerKey();
+    var maintainerVerified = false;
     var currentType = '问题';
     var pendingFiles = [];
 
@@ -2267,10 +2331,51 @@
     function closeModal() { if (modal) modal.hidden = true; pendingFiles = []; if (form) form.reset(); }
 
     var detailSeq = 0;
+    function renderMaintainerTools() {
+      if (!maintainerTools) return;
+      maintainerTools.hidden = !maintainerVerified;
+      if (maintainerEntry) maintainerEntry.hidden = maintainerVerified;
+      if (!maintainerVerified) { maintainerTools.innerHTML = ''; return; }
+      if (maintainerForm) maintainerForm.hidden = true;
+      var it = null;
+      for (var i = 0; i < list.length; i++) { if (list[i].id === currentDetailId) { it = list[i]; break; } }
+      if (!it) { maintainerTools.innerHTML = ''; return; }
+      var actions;
+      if (it.status === 'closed') actions = [['open', '重新打开']];
+      else if (it.processing) actions = [['open', '恢复待处理'], ['completed', '标记完成'], ['not_planned', '不予处理']];
+      else actions = [['processing', '开始处理'], ['completed', '标记完成'], ['not_planned', '不予处理']];
+      maintainerTools.innerHTML = '<div class="fb-maintainer-heading"><span>维护者模式</span>' +
+        '<button type="button" class="fb-maintainer-logout" data-maintainer-logout>退出</button></div>' +
+        '<div class="fb-status-actions">' + actions.map(function (a) {
+          return '<button type="button" class="fb-status-action" data-status="' + a[0] + '">' + a[1] + '</button>';
+        }).join('') + '</div>';
+    }
+
+    async function verifyMaintainer(key, silent) {
+      if (!key) return false;
+      try {
+        await api('GET', '/api/maintainer', null, key);
+        maintainerKey = key;
+        maintainerVerified = true;
+        saveMaintainerKey(key);
+        renderMaintainerTools();
+        return true;
+      } catch (e) {
+        maintainerVerified = false;
+        if (e.message === '维护者密钥无效') { maintainerKey = ''; saveMaintainerKey(''); }
+        renderMaintainerTools();
+        if (!silent) alert('维护者验证失败：' + e.message);
+        return false;
+      }
+    }
+
     function openDetail(id) {
       var it = null;
       for (var i = 0; i < list.length; i++) { if (list[i].id === id) { it = list[i]; break; } }
       if (!it || !detail) return;
+      if (currentDetailId !== id && commentBody) commentBody.value = '';
+      currentDetailId = id;
+      if (commentAuthor && !commentAuthor.value) commentAuthor.value = loadAuthor();
       var seq = ++detailSeq;
       var html = '<h4>' + esc(it.title) + '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span></h4>';
       html += '<p style="color:var(--ink-faint)">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' · 提交于 ' + timeAgo(it.createdAt) + '</p>';
@@ -2298,26 +2403,103 @@
       html += '<div id="fb-detail-replies"></div>';
       detailBody.innerHTML = html;
       detail.hidden = false;
+      renderMaintainerTools();
       loadReplies(id, seq);
     }
-    // 详情下方加载该反馈的评论，作为「维护者回复」展示
+
+    function parseComment(comment) {
+      var body = comment.body || '';
+      var metadata = {};
+      var match = /<!--feedback-comment:([\s\S]*?)-->/.exec(body);
+      if (match) { try { metadata = JSON.parse(match[1]); } catch (e) {} }
+      body = body.replace(/<!--feedback-comment:[\s\S]*?-->/g, '').trim();
+      var visitor = metadata.role === 'visitor';
+      return {
+        body: body,
+        visitor: visitor,
+        author: visitor ? (metadata.author || '匿名用户') : '维护者'
+      };
+    }
+
+    // 评论区同时展示维护者回复和访客追问；旧评论默认按维护者回复处理。
     async function loadReplies(id, seq) {
       var box = document.getElementById('fb-detail-replies');
       if (!box) return;
+      box.innerHTML = '<h4>讨论</h4><p>加载中…</p>';
       try {
         var cs = await api('GET', '/api/feedback/' + id + '/comments');
-        if (seq !== detailSeq) return; // 用户已切换到别的详情
-        if (!cs || !cs.length) { box.innerHTML = ''; return; }
-        box.innerHTML = '<h4>维护者回复</h4>' + cs.map(function (c) {
-          var who = (c.user && c.user.login) || '维护者';
-          return '<div class="fb-reply"><div class="fb-reply-meta">' + esc(who) + ' · ' +
-            timeAgo(new Date(c.created_at).getTime()) + '</div><p>' + esc(c.body || '') + '</p></div>';
-        }).join('');
+        if (seq !== detailSeq) return;
+        var it = null;
+        for (var i = 0; i < list.length; i++) { if (list[i].id === id) { it = list[i]; break; } }
+        if (it) { it.comments = cs.length; render(); }
+        box.innerHTML = '<h4>讨论（' + cs.length + '）</h4>' + (cs.length ? cs.map(function (c) {
+          var parsed = parseComment(c);
+          return '<div class="fb-reply"><div class="fb-reply-meta"><span class="fb-reply-role">' +
+            (parsed.visitor ? '访客' : '维护者') + '</span>' + esc(parsed.author) + ' · ' +
+            timeAgo(new Date(c.created_at).getTime()) + '</div><p>' + esc(parsed.body) + '</p></div>';
+        }).join('') : '<p>暂无评论，欢迎补充信息。</p>');
       } catch (e) {
         if (seq !== detailSeq) return;
-        box.innerHTML = '<h4>维护者回复</h4><p>加载失败：' + esc(e.message) + '</p>';
+        box.innerHTML = '<h4>讨论</h4><p>加载失败：' + esc(e.message) + '</p>';
       }
     }
+
+    if (commentForm) commentForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var body = (commentBody.value || '').trim();
+      if (!body || !currentDetailId) { if (commentBody) commentBody.focus(); return; }
+      var submit = commentForm.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        await api('POST', '/api/feedback/' + currentDetailId + '/comments', {
+          author: maintainerVerified ? '维护者' : ((commentAuthor.value || '').trim() || '匿名用户'),
+          body: body
+        }, maintainerVerified ? maintainerKey : undefined);
+        if (!maintainerVerified) saveAuthor((commentAuthor.value || '').trim());
+        commentBody.value = '';
+        await loadReplies(currentDetailId, detailSeq);
+      } catch (err) {
+        alert('评论失败：' + err.message);
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    if (maintainerEntry) maintainerEntry.addEventListener('click', function () {
+      maintainerForm.hidden = !maintainerForm.hidden;
+      if (!maintainerForm.hidden) maintainerKeyInput.focus();
+    });
+    if (maintainerForm) maintainerForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var key = (maintainerKeyInput.value || '').trim();
+      var submit = maintainerForm.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      var ok = await verifyMaintainer(key, false);
+      submit.disabled = false;
+      if (ok) { maintainerKeyInput.value = ''; maintainerForm.hidden = true; }
+    });
+    if (maintainerTools) maintainerTools.addEventListener('click', async function (e) {
+      if (e.target.closest('[data-maintainer-logout]')) {
+        maintainerKey = ''; maintainerVerified = false; saveMaintainerKey(''); renderMaintainerTools();
+        return;
+      }
+      var button = e.target.closest('[data-status]');
+      if (!button || !currentDetailId) return;
+      var id = currentDetailId;
+      button.disabled = true;
+      try {
+        var updated = await api('PATCH', '/api/feedback/' + id + '/status', {
+          status: button.getAttribute('data-status')
+        }, maintainerKey);
+        for (var i = 0; i < list.length; i++) { if (list[i].id === id) { list[i] = issueToItem(updated); break; } }
+        render();
+        openDetail(id);
+      } catch (err) {
+        alert('状态更新失败：' + err.message);
+        button.disabled = false;
+      }
+    });
+
     function closeDetail() { if (detail) detail.hidden = true; }
 
     // 事件绑定
@@ -2419,6 +2601,7 @@
       }
     });
 
+    if (maintainerKey) verifyMaintainer(maintainerKey, true);
     loadList();
   })();
   </script>
