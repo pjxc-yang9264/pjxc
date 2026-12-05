@@ -668,6 +668,8 @@
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 26px;
+      /* 卡片各自按内容高度展开，避免同排一张展开时把另一张外框拉高成空壳 */
+      align-items: start;
     }
 
     .card {
@@ -1288,6 +1290,9 @@
     .fb-detail-body p { margin: 0; white-space: pre-wrap; word-break: break-word; }
     .fb-detail-body img { max-width: 100%; border-radius: 8px; margin-top: 6px; display: block; }
     .fb-detail-body a { color: var(--accent-deep); }
+    /* 维护者回复：沿用详情排版，左侧竖线区分于反馈正文 */
+    .fb-reply { margin: 8px 0 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--line-strong); }
+    .fb-reply-meta { font-size: 12px; color: var(--ink-faint); margin-bottom: 2px; }
     .fb-detail-tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 500; margin-left: 8px; vertical-align: middle; }
     .fb-detail-tag.\问题 { background: rgba(214, 73, 73, .13); color: #d64949; }
     .fb-detail-tag.\建议 { background: rgba(73, 130, 214, .13); color: #4982d6; }
@@ -2277,10 +2282,12 @@
     }
     function closeModal() { if (modal) modal.hidden = true; pendingFiles = []; if (form) form.reset(); }
 
+    var detailSeq = 0;
     function openDetail(id) {
       var it = null;
       for (var i = 0; i < list.length; i++) { if (list[i].id === id) { it = list[i]; break; } }
       if (!it || !detail) return;
+      var seq = ++detailSeq;
       var html = '<h4>' + esc(it.title) + '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span></h4>';
       html += '<p style="color:var(--ink-faint)">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' · 提交于 ' + timeAgo(it.createdAt) + '</p>';
       if (it.project) html += '<h4>使用项目</h4><p>' + esc(it.project) + '</p>';
@@ -2304,8 +2311,28 @@
           }
         });
       }
+      html += '<div id="fb-detail-replies"></div>';
       detailBody.innerHTML = html;
       detail.hidden = false;
+      loadReplies(id, seq);
+    }
+    // 详情下方加载该反馈的评论，作为「维护者回复」展示
+    async function loadReplies(id, seq) {
+      var box = document.getElementById('fb-detail-replies');
+      if (!box) return;
+      try {
+        var cs = await gh('GET', '/repos/' + OWNER + '/' + REPO + '/issues/' + id + '/comments?per_page=100');
+        if (seq !== detailSeq) return; // 用户已切换到别的详情
+        if (!cs || !cs.length) { box.innerHTML = ''; return; }
+        box.innerHTML = '<h4>维护者回复</h4>' + cs.map(function (c) {
+          var who = (c.user && c.user.login) || '维护者';
+          return '<div class="fb-reply"><div class="fb-reply-meta">' + esc(who) + ' · ' +
+            timeAgo(new Date(c.created_at).getTime()) + '</div><p>' + esc(c.body || '') + '</p></div>';
+        }).join('');
+      } catch (e) {
+        if (seq !== detailSeq) return;
+        box.innerHTML = '<h4>维护者回复</h4><p>加载失败：' + esc(e.message) + '</p>';
+      }
     }
     function closeDetail() { if (detail) detail.hidden = true; }
 
