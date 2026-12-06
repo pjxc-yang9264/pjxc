@@ -1351,6 +1351,24 @@
     .fb-reply { margin: 8px 0 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--line-strong); }
     .fb-reply-meta { font-size: 12px; color: var(--ink-faint); margin-bottom: 2px; }
     .fb-reply-role { color: var(--accent-deep); margin-right: 5px; }
+    /* 处理动态：状态变更与标签操作时间线 */
+    .fb-timeline { list-style: none; margin: 6px 0 0; padding: 0; }
+    .fb-timeline-item { position: relative; padding: 3px 0 5px 18px; }
+    .fb-timeline-item::before {
+      content: ""; position: absolute; left: 3px; top: 10px; width: 8px; height: 8px;
+      border-radius: 50%; background: var(--line-strong);
+    }
+    .fb-timeline-item::after {
+      content: ""; position: absolute; left: 6.5px; top: 21px; bottom: -4px; width: 1px;
+      background: var(--line);
+    }
+    .fb-timeline-item:last-child::after { display: none; }
+    .fb-timeline-item.is-created::before { background: var(--accent); }
+    .fb-timeline-item.is-close::before { background: #8a6cd6; }
+    .fb-timeline-item.is-reopen::before { background: var(--accent); }
+    .fb-timeline-item.is-label::before { background: #d89a32; }
+    .fb-timeline-actor { margin-left: 6px; color: var(--ink-faint); font-size: 11px; }
+    .fb-timeline-meta { display: block; color: var(--ink-faint); font-size: 11px; }
     .fb-comment-form { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
     .fb-comment-form h4 { margin: 0 0 10px; font-size: 14px; }
     .fb-comment-form input, .fb-maintainer-form input {
@@ -2895,11 +2913,73 @@
           }
         });
       }
+      html += '<div id="fb-detail-timeline"></div>';
       html += '<div id="fb-detail-replies"></div>';
       detailBody.innerHTML = html;
       detail.hidden = false;
       renderMaintainerTools();
+      loadTimeline(id, seq);
       loadReplies(id, seq);
+    }
+
+    function timelineText(event) {
+      switch (event.type) {
+        case 'created': return '提交了反馈';
+        case 'closed':
+          if (event.stateReason === 'completed') return '将反馈标记为已完成';
+          if (event.stateReason === 'not_planned') return '将反馈标记为不予处理';
+          if (event.stateReason === 'duplicate') return '将反馈标记为重复';
+          return '关闭了反馈';
+        case 'reopened': return '重新开启了反馈';
+        case 'labeled':
+          if (event.label === '处理中') return '开始处理';
+          if (event.label === '置顶') return '设为置顶';
+          if (event.label === '精选') return '设为精选';
+          return '添加标签「' + (event.label || '') + '」';
+        case 'unlabeled':
+          if (event.label === '处理中') return '暂停处理';
+          if (event.label === '置顶') return '取消置顶';
+          if (event.label === '精选') return '取消精选';
+          return '移除标签「' + (event.label || '') + '」';
+        case 'renamed': return '修改标题为「' + (event.to || '') + '」';
+        case 'duplicate': return '标记为重复反馈';
+        case 'unduplicate': return '取消重复标记';
+        default: return '更新了反馈';
+      }
+    }
+    function timelineClass(type) {
+      if (type === 'closed' || type === 'duplicate') return 'is-close';
+      if (type === 'reopened' || type === 'unduplicate') return 'is-reopen';
+      if (type === 'labeled' || type === 'unlabeled' || type === 'renamed') return 'is-label';
+      return 'is-created';
+    }
+    async function loadTimeline(id, seq) {
+      var box = document.getElementById('fb-detail-timeline');
+      if (!box) return;
+      box.innerHTML = '<h4>处理动态</h4><p>加载中…</p>';
+      try {
+        var events = await api('GET', '/api/feedback/' + id + '/timeline');
+        if (seq !== detailSeq) return;
+        var it = findItem(id);
+        var all = [];
+        if (it && it.createdAt) {
+          all.push({ type: 'created', createdAt: new Date(it.createdAt).toISOString(), actor: it.author });
+        }
+        all = all.concat(Array.isArray(events) ? events : []);
+        all.sort(function (a, b) { return new Date(a.createdAt) - new Date(b.createdAt); });
+        if (!all.length) { box.innerHTML = '<h4>处理动态</h4><p>暂无处理记录。</p>'; return; }
+        box.innerHTML = '<h4>处理动态（' + all.length + '）</h4><ul class="fb-timeline">' + all.map(function (event) {
+          var ts = new Date(event.createdAt).getTime();
+          var full = new Date(ts).toLocaleString('zh-CN');
+          var actor = event.actor ? (event.type === 'created' ? event.actor : '@' + event.actor) : '';
+          return '<li class="fb-timeline-item ' + timelineClass(event.type) + '">' +
+            '<p>' + esc(timelineText(event)) + (actor ? '<span class="fb-timeline-actor">' + esc(actor) + '</span>' : '') + '</p>' +
+            '<span class="fb-timeline-meta" title="' + esc(full) + '">' + timeAgo(ts) + '</span></li>';
+        }).join('') + '</ul>';
+      } catch (e) {
+        if (seq !== detailSeq) return;
+        box.innerHTML = '<h4>处理动态</h4><p>加载失败：' + esc(e.message) + '</p>';
+      }
     }
 
     function parseComment(comment) {

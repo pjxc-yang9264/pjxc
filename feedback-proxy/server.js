@@ -18,6 +18,29 @@ const ALLOWED_FILE_TYPES = new Set([
   'application/pdf', 'text/plain', 'application/zip'
 ]);
 const buckets = new Map();
+const TIMELINE_QUERY = `
+  query Timeline($owner: String!, $repo: String!, $number: Int!) {
+    repository(owner: $owner, name: $repo) {
+      issue(number: $number) {
+        timelineItems(first: 100, itemTypes: [
+          CLOSED_EVENT, REOPENED_EVENT, LABELED_EVENT, UNLABELED_EVENT,
+          RENAMED_TITLE_EVENT, MARKED_AS_DUPLICATE_EVENT, UNMARKED_AS_DUPLICATE_EVENT
+        ]) {
+          nodes {
+            __typename
+            ... on ClosedEvent { createdAt stateReason actor { login } }
+            ... on ReopenedEvent { createdAt actor { login } }
+            ... on LabeledEvent { createdAt actor { login } label { name } }
+            ... on UnlabeledEvent { createdAt actor { login } label { name } }
+            ... on RenamedTitleEvent { createdAt actor { login } previousTitle currentTitle }
+            ... on MarkedAsDuplicateEvent { createdAt actor { login } }
+            ... on UnmarkedAsDuplicateEvent { createdAt actor { login } }
+          }
+        }
+      }
+    }
+  }
+`;
 
 function text(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -127,6 +150,34 @@ async function gh(env, method, path, body) {
     throw err;
   }
   return data;
+}
+
+async function gql(env, query, variables) {
+  if (!env.GITHUB_TOKEN) {
+    const err = new Error('服务端尚未配置 GitHub Token');
+    err.status = 503;
+    throw err;
+  }
+  const response = await fetch('https://api.github.com/graphql', {
+    method: 'POST',
+    headers: {
+      'Accept': 'application/json',
+      'Authorization': `Bearer ${env.GITHUB_TOKEN}`,
+      'Content-Type': 'application/json',
+      'User-Agent': 'pjxc-feedback-proxy'
+    },
+    body: JSON.stringify({ query, variables }),
+    signal: AbortSignal.timeout(30000)
+  });
+  let data = null;
+  try { data = await response.json(); } catch (_) {}
+  if (!response.ok || (data && Array.isArray(data.errors) && data.errors.length)) {
+    const message = data && data.errors && data.errors[0] && data.errors[0].message;
+    const err = new Error(message || `GitHub GraphQL HTTP ${response.status}`);
+    err.status = response.status === 401 ? 401 : 502;
+    throw err;
+  }
+  return (data && data.data) || {};
 }
 
 async function feedbackIssue(env, id) {
@@ -361,7 +412,60 @@ async function route(req, res, env) {
     return send(res, 200, { ok: true }, headers);
   }
 
-  let match = /^\/api\/feedback\/(\d+)\/comments$/.exec(url.pathname);
+  let match = /^\/api\/feedback\/(\d+)\/timeline$/.exec(url.pathname);
+  if (match && req.method === 'GET') {
+    const id = Number(match[1]);
+    await feedbackIssue(env, id);
+    const data = await gql(env, TIMELINE_QUERY, {
+      owner: env.GITHUB_OWNER || 'pjxc-yang9264',
+      repo: env.GITHUB_REPO || 'pjxc',
+      number: id
+    });
+    const issue = data && data.repository && data.repository.issue;
+    const nodes = (issue && issue.timelineItems && issue.timelineItems.nodes) || [];
+    const events = [];
+    for (const node of nodes) {
+      const event = {
+        type: '',
+        actor: (node.actor && node.actor.login) || '',
+        createdAt: node.createdAt || ''
+      };
+      switch (node.__typename) {
+        case 'ClosedEvent':
+          event.type = 'closed';
+          if (node.stateReason) event.stateReason = String(node.stateReason).toLowerCase();
+          break;
+        case 'ReopenedEvent':
+          event.type = 'reopened';
+          break;
+        case 'LabeledEvent':
+          event.type = 'labeled';
+          break;
+        case 'UnlabeledEvent':
+          event.type = 'unlabeled';
+          break;
+        case 'RenamedTitleEvent':
+          event.type = 'renamed';
+          break;
+        case 'MarkedAsDuplicateEvent':
+          event.type = 'duplicate';
+          break;
+        case 'UnmarkedAsDuplicateEvent':
+          event.type = 'unduplicate';
+          break;
+        default:
+          continue;
+      }
+      if (node.label && node.label.name) event.label = node.label.name;
+      if (node.previousTitle !== undefined) event.from = node.previousTitle;
+      if (node.currentTitle !== undefined) event.to = node.currentTitle;
+      events.push(event);
+    }
+    events.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    return send(res, 200, events, headers);
+  }
+
+  match = /^\/api\/feedback\/(\d+)\/comments$/.exec(url.pathname);
   if (match && req.method === 'GET') {
     const id = Number(match[1]);
     await feedbackIssue(env, id);
