@@ -1940,18 +1940,31 @@
       });
     });
 
-    // 6) 卡片展开：点击整张卡片切换展开/收起，并同步无障碍状态
+    // 6) 卡片展开：同一行的卡片联动展开/收起，避免另一侧留下空白
     var cardToggles = document.querySelectorAll('.card-toggle');
     cardToggles.forEach(function (btn) {
       btn.addEventListener('click', function () {
         var card = btn.closest('.card');
         if (!card) return;
-        var isOpen = card.classList.toggle('is-open');
-        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-        var label = btn.querySelector('.sr-only');
-        if (label) {
-          label.textContent = isOpen ? '收起详情' : '展开详情';
+        var grid = card.closest('.card-grid');
+        var rowCards = [card];
+        if (grid) {
+          rowCards = Array.prototype.slice.call(grid.children).filter(function (el) {
+            return el.classList && el.classList.contains('card') &&
+              Math.abs(el.offsetTop - card.offsetTop) <= 1;
+          });
+          if (rowCards.indexOf(card) === -1) rowCards.push(card);
         }
+        // 点击已展开的卡片时整行收起，否则整行展开并各自显示详情
+        var open = !card.classList.contains('is-open');
+        rowCards.forEach(function (item) {
+          item.classList.toggle('is-open', open);
+          var toggle = item.querySelector('.card-toggle');
+          if (!toggle) return;
+          toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          var label = toggle.querySelector('.sr-only');
+          if (label) label.textContent = open ? '收起详情' : '展开详情';
+        });
       });
     });
 
@@ -2423,10 +2436,10 @@
       }).join('') : '<p class="fb-chart-empty">暂无项目数据</p>';
     }
 
-    function getVisibleItems() {
+    function getVisibleItems(skipStatus) {
       var items = list.slice();
       if (state.filter !== 'all') items = items.filter(function (it) { return it.type === state.filter; });
-      if (state.status !== 'all') items = items.filter(function (it) { return it.progress === state.status; });
+      if (!skipStatus && state.status !== 'all') items = items.filter(function (it) { return it.progress === state.status; });
       if (state.project !== 'all') items = items.filter(function (it) { return it.project === state.project; });
       if (state.query) {
         items = items.filter(function (it) {
@@ -2476,10 +2489,11 @@
         projectFilterEl.value = state.project;
       }
 
-      var items = getVisibleItems();
+      var items = getVisibleItems(false);
+      var countItems = getVisibleItems(true);
 
       function statusCount(status) {
-        return list.filter(function (it) { return it.progress === status; }).length;
+        return countItems.filter(function (it) { return it.progress === status; }).length;
       }
       statsEl.innerHTML =
         '<span><b>' + statusCount('open') + '</b> 待处理</span>' +
