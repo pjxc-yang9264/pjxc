@@ -1213,7 +1213,17 @@
       .fb-dashboard-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .fb-dashboard-charts { grid-template-columns: 1fr; gap: 14px; }
     }
-    .fb-list { list-style: none; margin: 0; padding: 0; }
+    .fb-list {
+      list-style: none; margin: 0; padding: 0;
+      max-height: min(560px, 65vh);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
+    .fb-list::-webkit-scrollbar { width: 8px; }
+    .fb-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }
+    .fb-list::-webkit-scrollbar-track { background: transparent; }
     .fb-item {
       display: flex; align-items: center; gap: 12px; padding: 14px 20px;
       border-bottom: 1px solid var(--line); transition: background .15s var(--ease);
