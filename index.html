@@ -1113,6 +1113,9 @@
 
       .site-header,
       .site-nav,
+      .nav-toggle,
+      .cmd-open,
+      .section-dots,
       .skip-link,
       .toast,
       .cta,
@@ -1449,6 +1452,167 @@
       .fb-field textarea { min-height: 48px; }
       .fb-type-switch { margin-bottom: 10px; }
     }
+
+    /* ================= 全站增强：移动导航 / 命令面板 / 章节指示 / 分享 ================= */
+    .nav-toggle {
+      display: none;
+      width: 38px; height: 38px; padding: 0;
+      align-items: center; justify-content: center;
+      color: var(--ink-soft); background: var(--surface);
+      border: 1px solid var(--line-strong); border-radius: 10px;
+      cursor: pointer;
+    }
+    .nav-toggle-bar,
+    .nav-toggle-bar::before,
+    .nav-toggle-bar::after {
+      display: block; width: 16px; height: 2px; border-radius: 2px;
+      background: currentColor;
+      transition: transform .2s var(--ease), background-color .2s var(--ease);
+    }
+    .nav-toggle-bar { position: relative; }
+    .nav-toggle-bar::before,
+    .nav-toggle-bar::after { content: ""; position: absolute; left: 0; }
+    .nav-toggle-bar::before { top: -5px; }
+    .nav-toggle-bar::after { top: 5px; }
+    .nav-toggle[aria-expanded="true"] .nav-toggle-bar { background: transparent; }
+    .nav-toggle[aria-expanded="true"] .nav-toggle-bar::before { transform: translateY(5px) rotate(45deg); }
+    .nav-toggle[aria-expanded="true"] .nav-toggle-bar::after { transform: translateY(-5px) rotate(-45deg); }
+
+    .cmd-open {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 38px; padding: 0 10px; color: var(--ink-soft);
+      background: var(--surface); border: 1px solid var(--line-strong);
+      border-radius: 999px; box-shadow: var(--sh-1);
+      font: inherit; font-size: 12px; cursor: pointer;
+      transition: color .25s var(--ease), border-color .25s var(--ease), transform .25s var(--ease);
+    }
+    .cmd-open:hover { color: var(--accent-deep); border-color: var(--accent); transform: translateY(-1px); }
+    .cmd-open svg { width: 15px; height: 15px; }
+    .cmd-open kbd {
+      font: inherit; font-size: 10px; line-height: 1; padding: 3px 5px;
+      border: 1px solid var(--line); border-radius: 5px;
+      color: var(--ink-faint); background: var(--paper);
+    }
+
+    @media (max-width: 760px) {
+      .nav-toggle { display: inline-flex; }
+      .site-nav {
+        position: absolute; left: 16px; right: 16px; top: 100%;
+        margin-top: 8px; padding: 10px; display: none;
+        background: var(--surface); border: 1px solid var(--line);
+        border-radius: 14px; box-shadow: var(--sh-2); z-index: 60;
+      }
+      .site-nav.is-open { display: block; }
+      .site-nav ul { flex-direction: column; gap: 2px; }
+      .site-nav a { display: block; padding: 10px 14px; border-radius: 8px; }
+      .site-nav a::after { display: none; }
+      .site-nav a.is-active { background: var(--tint); }
+    }
+    @media (max-width: 460px) {
+      .cmd-open { width: 38px; padding: 0; justify-content: center; border-radius: 10px; }
+      .cmd-open .cmd-open-text,
+      .cmd-open kbd { display: none; }
+    }
+
+    /* 右侧章节指示器 */
+    .section-dots {
+      position: fixed; right: 18px; top: 50%; transform: translateY(-50%);
+      z-index: 40; display: flex; flex-direction: column; gap: 12px;
+    }
+    .section-dots a {
+      position: relative; display: block; width: 9px; height: 9px;
+      border: 1.5px solid var(--line-strong); border-radius: 50%;
+      background: var(--surface); transition: all .2s var(--ease);
+    }
+    .section-dots a:hover, .section-dots a.is-active {
+      border-color: var(--accent); background: var(--accent);
+      box-shadow: 0 0 0 4px var(--tint);
+    }
+    .section-dots a::before {
+      content: attr(data-label); position: absolute; right: 18px; top: 50%;
+      transform: translateY(-50%) translateX(4px); white-space: nowrap;
+      padding: 3px 8px; border-radius: 6px; font-size: 11px;
+      color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+      box-shadow: var(--sh-1); opacity: 0; pointer-events: none;
+      transition: opacity .2s var(--ease), transform .2s var(--ease);
+    }
+    .section-dots a:hover::before { opacity: 1; transform: translateY(-50%) translateX(0); }
+    @media (max-width: 1180px) { .section-dots { display: none; } }
+
+    /* 全站命令面板 */
+    .cmd[hidden] { display: none; }
+    .cmd {
+      position: fixed; inset: 0; z-index: 10001; display: flex;
+      align-items: flex-start; justify-content: center;
+      padding: 12vh 16px 16px;
+    }
+    .cmd-backdrop { position: absolute; inset: 0; background: rgba(10, 16, 13, .52); backdrop-filter: blur(2px); }
+    .cmd-card {
+      position: relative; display: flex; flex-direction: column;
+      width: min(560px, 100%); max-height: 68vh; overflow: hidden;
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 16px; box-shadow: var(--sh-3);
+    }
+    .cmd-input-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 13px 16px; border-bottom: 1px solid var(--line);
+    }
+    .cmd-input-row svg { flex: 0 0 auto; width: 17px; height: 17px; color: var(--ink-faint); }
+    .cmd-input-row input {
+      flex: 1; min-width: 0; border: none; outline: none;
+      background: transparent; color: var(--ink); font: inherit; font-size: 15px;
+    }
+    .cmd-input-row kbd {
+      flex: 0 0 auto; font: inherit; font-size: 10px; padding: 3px 6px;
+      border: 1px solid var(--line); border-radius: 5px;
+      color: var(--ink-faint); background: var(--paper);
+    }
+    .cmd-results { list-style: none; margin: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
+    .cmd-group { padding: 8px 10px 4px; font-size: 11px; letter-spacing: .1em; color: var(--ink-faint); }
+    .cmd-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 10px; border-radius: 9px; cursor: pointer;
+      color: var(--ink); font-size: 14px;
+    }
+    .cmd-item:hover, .cmd-item.is-active { background: var(--tint); }
+    .cmd-item .cmd-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cmd-item .cmd-sub { margin-left: 6px; color: var(--ink-faint); font-size: 12px; }
+    .cmd-item .cmd-kind { flex: 0 0 auto; color: var(--ink-faint); font-size: 11px; }
+    .cmd-empty { padding: 28px 12px; text-align: center; color: var(--ink-faint); font-size: 13px; }
+    .cmd-hint { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); color: var(--ink-faint); font-size: 11px; }
+
+    .footer-share {
+      appearance: none; border: none; background: none; padding: 0;
+      color: var(--ink-faint); font: inherit; cursor: pointer;
+      text-decoration: underline; text-underline-offset: 3px;
+    }
+    .footer-share:hover { color: var(--accent-deep); }
+
+    /* 反馈中心：我的反馈 / 加载更多 / 可点击统计 */
+    .fb-mine-badge {
+      display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px;
+      background: rgba(73, 130, 214, .13); color: #3568b8; flex: 0 0 auto;
+    }
+    .fb-mine-toggle[aria-pressed="true"] {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+    .fb-more {
+      display: flex; justify-content: center; padding: 12px 20px;
+      border-top: 1px solid var(--line);
+    }
+    .fb-more-btn {
+      border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-soft);
+      border-radius: 999px; padding: 7px 18px; font: inherit; font-size: 13px; cursor: pointer;
+    }
+    .fb-more-btn:hover { color: var(--accent-deep); border-color: var(--accent); }
+    .fb-stats button.fb-stat {
+      appearance: none; border: none; background: none; padding: 0; font: inherit;
+      color: inherit; cursor: pointer; border-radius: 6px;
+    }
+    .fb-stats button.fb-stat:hover { color: var(--accent-deep); }
+    .fb-stats button.fb-stat.is-active { color: var(--accent-deep); }
+    .fb-stats button.fb-stat.is-active b { color: var(--accent-deep); }
+    .fb-updated { color: var(--ink-faint); }
   </style>
 </head>
 <body>
@@ -1468,7 +1632,10 @@
       </a>
 
       <div class="header-actions">
-        <nav class="site-nav" aria-label="主导航">
+        <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="site-nav">
+          <span class="nav-toggle-bar" aria-hidden="true"></span>
+        </button>
+        <nav class="site-nav" id="site-nav" aria-label="主导航">
           <ul role="list">
             <li><a href="#about">关于</a></li>
             <li><a href="#projects">在制项目</a></li>
@@ -1477,6 +1644,15 @@
             <li><a href="#contact">联系方式</a></li>
           </ul>
         </nav>
+
+        <button class="cmd-open" id="cmd-open" type="button" aria-label="打开全站搜索（Ctrl 或 Command 加 K）" aria-haspopup="dialog" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <span class="cmd-open-text">搜索</span>
+          <kbd>Ctrl K</kbd>
+        </button>
 
         <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换深色 / 浅色主题" aria-pressed="false">
           <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1742,9 +1918,11 @@
               </select>
               <select class="fb-sort" id="fb-sort" aria-label="排序方式">
                 <option value="newest">最新提交</option>
+                <option value="updated">最近更新</option>
                 <option value="oldest">最早提交</option>
                 <option value="likes">最多点赞</option>
               </select>
+              <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle fb-mine-toggle" id="fb-mine" aria-pressed="false" title="仅显示当前浏览器提交过的反馈">只看我的</button>
               <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle" id="fb-stats-toggle" aria-expanded="false" aria-controls="fb-dashboard">统计看板</button>
               <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle fb-export" id="fb-export" hidden>导出 CSV</button>
               <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle fb-batch-toggle" id="fb-batch-toggle" hidden aria-pressed="false">批量管理</button>
@@ -1811,7 +1989,7 @@
     <div class="wrap footer-inner">
       <p>© <span id="year">2025</span> 破界新程工作室 · 保留所有权利</p>
       <p>累计访问 <span id="vercount_value_site_pv" class="visit-count" aria-label="累计访问次数">加载中…</span> 次</p>
-      <p>PoJieXinCheng</p>
+      <p>PoJieXinCheng · <button type="button" class="footer-share" id="share-page">分享本页</button></p>
     </div>
   </footer>
 
@@ -1828,10 +2006,39 @@
   <!-- 操作反馈：复制/待补充提示（同时作为屏幕阅读器实时播报区域） -->
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
+  <!-- 右侧章节快速导航（桌面端显示，随滚动高亮） -->
+  <nav class="section-dots" id="section-dots" aria-label="章节快速导航"></nav>
+
+  <!-- 全站命令面板：Ctrl / Command + K 打开 -->
+  <div class="cmd" id="cmd" hidden>
+    <div class="cmd-backdrop" data-cmd-close></div>
+    <div class="cmd-card" role="dialog" aria-modal="true" aria-label="全站快速搜索">
+      <div class="cmd-input-row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input type="search" id="cmd-input" maxlength="60" placeholder="搜索章节、项目、反馈，或输入操作…" aria-label="全站搜索" autocomplete="off">
+        <kbd>Esc</kbd>
+      </div>
+      <ul class="cmd-results" id="cmd-results" role="listbox" aria-label="搜索结果"></ul>
+      <p class="cmd-hint">↑ ↓ 选择 · Enter 打开 · Esc 关闭</p>
+    </div>
+  </div>
+
   <!-- 无 JS 兜底：确保内容直接可见 -->
   <noscript>
     <style>
       .reveal, .stack { opacity: 1 !important; transform: none !important; }
+      /* 无 JS 时移动端仍保持导航可见 */
+      @media (max-width: 760px) {
+        .nav-toggle { display: none !important; }
+        .site-nav {
+          display: block !important; position: static !important;
+          padding: 0 !important; margin-top: 8px !important;
+          border: none !important; box-shadow: none !important;
+        }
+      }
     </style>
   </noscript>
 
@@ -2017,6 +2224,14 @@
           navLinks[key].removeAttribute('aria-current');
         }
       });
+      if (typeof dotLinks === 'object' && dotLinks) {
+        Object.keys(dotLinks).forEach(function (key) {
+          var on = key === id;
+          dotLinks[key].classList.toggle('is-active', on);
+          if (on) dotLinks[key].setAttribute('aria-current', 'true');
+          else dotLinks[key].removeAttribute('aria-current');
+        });
+      }
     }
 
     if ('IntersectionObserver' in window && navSections.length) {
@@ -2094,25 +2309,292 @@
       });
     }
 
-    // 10) 复制本页链接（分享）
+    // 10) 复制本页链接 / 分享本页
+    function copyPageLink() {
+      var url = window.location.href;
+      function done() { showToast('已复制本页链接'); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done).catch(function () {
+          if (legacyCopy(url)) { done(); }
+          else { showToast('链接：' + url + '（请手动复制）'); }
+        });
+      } else if (legacyCopy(url)) {
+        done();
+      } else {
+        showToast('链接：' + url + '（请手动复制）');
+      }
+    }
+
     var copyLinkEls = document.querySelectorAll('[data-copy-link]');
     copyLinkEls.forEach(function (el) {
       el.addEventListener('click', function (e) {
         e.preventDefault();
-        var url = window.location.href;
-        function done() { showToast('已复制本页链接'); }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(url).then(done).catch(function () {
-            if (legacyCopy(url)) { done(); }
-            else { showToast('链接：' + url + '（请手动复制）'); }
-          });
-        } else if (legacyCopy(url)) {
-          done();
-        } else {
-          showToast('链接：' + url + '（请手动复制）');
-        }
+        copyPageLink();
       });
     });
+
+    var sharePageEl = document.getElementById('share-page');
+    if (sharePageEl) sharePageEl.addEventListener('click', function () {
+      if (navigator.share) {
+        navigator.share({ title: document.title, url: window.location.href }).catch(function () {});
+      } else {
+        copyPageLink();
+      }
+    });
+
+    // 11) 移动端导航菜单
+    var navToggle = document.getElementById('nav-toggle');
+    var siteNav = document.getElementById('site-nav');
+
+    function closeNav() {
+      if (!siteNav) return;
+      siteNav.classList.remove('is-open');
+      if (navToggle) {
+        navToggle.setAttribute('aria-expanded', 'false');
+        navToggle.setAttribute('aria-label', '打开导航菜单');
+      }
+    }
+
+    if (navToggle && siteNav) {
+      navToggle.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var open = !siteNav.classList.contains('is-open');
+        siteNav.classList.toggle('is-open', open);
+        navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        navToggle.setAttribute('aria-label', open ? '关闭导航菜单' : '打开导航菜单');
+      });
+      siteNav.addEventListener('click', function (e) {
+        if (e.target.closest('a')) closeNav();
+      });
+      document.addEventListener('click', function (e) {
+        if (!siteNav.classList.contains('is-open')) return;
+        if (siteNav.contains(e.target) || navToggle.contains(e.target)) return;
+        closeNav();
+      });
+      window.addEventListener('resize', function () {
+        if (window.innerWidth > 760) closeNav();
+      });
+    }
+
+    // 12) 右侧章节指示器：随滚动与导航同步高亮
+    var sectionDots = document.getElementById('section-dots');
+    var dotLinks = {};
+    if (sectionDots) {
+      [['about', '关于'], ['projects', '项目'], ['join', '招募'], ['feedback', '反馈'], ['contact', '联系']]
+        .forEach(function (item) {
+          var section = document.getElementById(item[0]);
+          if (!section) return;
+          var a = document.createElement('a');
+          a.href = '#' + item[0];
+          a.setAttribute('data-label', item[1]);
+          a.setAttribute('aria-label', '跳转到' + item[1]);
+          sectionDots.appendChild(a);
+          dotLinks[item[0]] = a;
+        });
+    }
+
+    // 13) 全站命令面板（Ctrl / Command + K）
+    var cmd = document.getElementById('cmd');
+    var cmdInput = document.getElementById('cmd-input');
+    var cmdResults = document.getElementById('cmd-results');
+    var cmdOpenBtn = document.getElementById('cmd-open');
+    var cmdEntries = [];
+    var cmdIndex = -1;
+    var CMD_STATUS = { open: '待处理', processing: '处理中', completed: '已完成', not_planned: '不予处理' };
+
+    function cmdEsc(value) {
+      return String(value).replace(/[&<>"']/g, function (c) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+      });
+    }
+
+    function scrollToBlock(el) {
+      if (!el) return;
+      var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    }
+
+    function openCardAt(card) {
+      scrollToBlock(card);
+      if (card && !card.classList.contains('is-open')) {
+        var toggle = card.querySelector('.card-toggle');
+        if (toggle) toggle.click();
+      }
+    }
+
+    function buildCmdEntries() {
+      var entries = [];
+      [
+        ['about', '关于我们', '了解工作室的定位与理念'],
+        ['projects', '在制项目', '查看正在制作的项目'],
+        ['join', '招募人员', '查看当前需要的岗位'],
+        ['feedback', '反馈中心', '提交问题、建议或查看处理进展'],
+        ['contact', '联系方式', '邮箱与社交渠道']
+      ].forEach(function (s) {
+        var section = document.getElementById(s[0]);
+        if (!section) return;
+        entries.push({
+          group: '章节', label: s[1], sub: s[2], kind: '跳转',
+          keywords: s[1] + ' ' + s[2],
+          run: function () { scrollToBlock(section); }
+        });
+      });
+
+      Array.prototype.forEach.call(document.querySelectorAll('#projects .card, #join .card'), function (card) {
+        var nameEl = card.querySelector('.card-name');
+        var descEl = card.querySelector('.card-desc');
+        var tagEl = card.querySelector('.tag');
+        var detailEl = card.querySelector('.detail-list');
+        var name = nameEl ? nameEl.textContent.trim() : '';
+        var desc = descEl ? descEl.textContent.trim() : '';
+        var tag = tagEl ? tagEl.textContent.trim() : '';
+        var detail = detailEl ? detailEl.textContent.replace(/\s+/g, ' ').trim() : '';
+        var section = card.closest('section');
+        var isJoin = !!(section && section.id === 'join');
+        entries.push({
+          group: isJoin ? '招募岗位' : '在制项目',
+          label: name || '未命名',
+          sub: (tag ? tag + ' · ' : '') + (desc || ''),
+          kind: '查看',
+          keywords: [name, desc, tag, detail, isJoin ? '招募 岗位' : '项目'].join(' '),
+          run: function () { openCardAt(card); }
+        });
+      });
+
+      var feedbackApi = window.PJXC_FEEDBACK;
+      if (feedbackApi && typeof feedbackApi.getItems === 'function') {
+        feedbackApi.getItems().forEach(function (item) {
+          entries.push({
+            group: '反馈',
+            label: item.title || '未命名反馈',
+            sub: (item.project ? item.project + ' · ' : '') + (CMD_STATUS[item.progress] || ''),
+            kind: '#' + item.id,
+            keywords: [item.id, item.title, item.author, item.project, item.type].join(' '),
+            run: function () {
+              scrollToBlock(document.getElementById('feedback'));
+              if (typeof feedbackApi.openDetail === 'function') feedbackApi.openDetail(item.id);
+            }
+          });
+        });
+      }
+
+      entries.push(
+        { group: '操作', label: '切换深色 / 浅色主题', kind: '执行', keywords: '主题 深色 浅色 dark light',
+          run: function () { if (themeToggle) themeToggle.click(); } },
+        { group: '操作', label: '复制联系邮箱', kind: '执行', keywords: '邮箱 email 复制 contact',
+          run: function () { copyEmail(false); } },
+        { group: '操作', label: '复制本页链接', kind: '执行', keywords: '分享 链接 url 复制 share',
+          run: copyPageLink },
+        { group: '操作', label: '分享本页', kind: '执行', keywords: '分享 发送 share',
+          run: function () { if (sharePageEl) sharePageEl.click(); else copyPageLink(); } },
+        { group: '操作', label: '回到页面顶部', kind: '执行', keywords: '顶部 回到 top scroll',
+          run: function () { window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+        { group: '操作', label: '新建一条反馈', kind: '执行', keywords: '新建 反馈 提交 new feedback',
+          run: function () {
+            scrollToBlock(document.getElementById('feedback'));
+            var api = window.PJXC_FEEDBACK;
+            if (api && typeof api.openComposer === 'function') api.openComposer();
+          } }
+      );
+      return entries;
+    }
+
+    function renderCmd(query) {
+      if (!cmdResults) return;
+      cmdEntries = buildCmdEntries().filter(function (entry) {
+        if (!query) return true;
+        return (entry.label + ' ' + entry.keywords).toLowerCase().indexOf(query) !== -1;
+      });
+      cmdIndex = cmdEntries.length ? 0 : -1;
+      if (!cmdEntries.length) {
+        cmdResults.innerHTML = '<li class="cmd-empty">没有匹配的结果，试试「项目」「反馈」或「主题」</li>';
+        return;
+      }
+      var lastGroup = '';
+      cmdResults.innerHTML = cmdEntries.map(function (entry, index) {
+        var head = '';
+        if (entry.group !== lastGroup) {
+          lastGroup = entry.group;
+          head = '<li class="cmd-group">' + cmdEsc(entry.group) + '</li>';
+        }
+        return head +
+          '<li class="cmd-item' + (index === 0 ? ' is-active' : '') + '" role="option" data-cmd-index="' + index + '" aria-selected="' + (index === 0 ? 'true' : 'false') + '">' +
+            '<span class="cmd-label">' + cmdEsc(entry.label) +
+              (entry.sub ? '<span class="cmd-sub">' + cmdEsc(entry.sub) + '</span>' : '') +
+            '</span>' +
+            '<span class="cmd-kind">' + cmdEsc(entry.kind) + '</span>' +
+          '</li>';
+      }).join('');
+    }
+
+    function setCmdActive(index) {
+      if (!cmdResults) return;
+      var items = cmdResults.querySelectorAll('.cmd-item');
+      if (!items.length) return;
+      if (index < 0) index = items.length - 1;
+      if (index >= items.length) index = 0;
+      cmdIndex = index;
+      Array.prototype.forEach.call(items, function (el, i) {
+        el.classList.toggle('is-active', i === index);
+        el.setAttribute('aria-selected', i === index ? 'true' : 'false');
+      });
+      if (items[index].scrollIntoView) items[index].scrollIntoView({ block: 'nearest' });
+    }
+
+    function openCmd() {
+      if (!cmd) return;
+      closeNav();
+      cmd.hidden = false;
+      if (cmdOpenBtn) cmdOpenBtn.setAttribute('aria-expanded', 'true');
+      if (cmdInput) cmdInput.value = '';
+      renderCmd('');
+      setTimeout(function () { if (cmdInput) cmdInput.focus(); }, 20);
+    }
+
+    function closeCmd() {
+      if (!cmd || cmd.hidden) return;
+      cmd.hidden = true;
+      if (cmdOpenBtn) cmdOpenBtn.setAttribute('aria-expanded', 'false');
+      if (cmdOpenBtn) cmdOpenBtn.focus();
+    }
+
+    function runCmd(entry) {
+      if (!entry) return;
+      closeCmd();
+      setTimeout(function () { entry.run(); }, 30);
+    }
+
+    if (cmdOpenBtn) cmdOpenBtn.addEventListener('click', openCmd);
+    if (cmd) {
+      cmd.addEventListener('click', function (e) {
+        if (e.target.hasAttribute('data-cmd-close')) { closeCmd(); return; }
+        var item = e.target.closest('[data-cmd-index]');
+        if (item) runCmd(cmdEntries[parseInt(item.getAttribute('data-cmd-index'), 10)]);
+      });
+    }
+    if (cmdInput) {
+      cmdInput.addEventListener('input', function () {
+        renderCmd(cmdInput.value.trim().toLowerCase());
+      });
+      cmdInput.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); setCmdActive(cmdIndex + 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); setCmdActive(cmdIndex - 1); }
+        else if (e.key === 'Enter') { e.preventDefault(); runCmd(cmdEntries[cmdIndex]); }
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        if (cmd && !cmd.hidden) closeCmd();
+        else openCmd();
+        return;
+      }
+      if (e.key === 'Escape' && cmd && !cmd.hidden) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeCmd();
+      }
+    }, true);
 
   </script>
   <script defer src="https://events.vercount.one/js"></script>
@@ -2254,9 +2736,17 @@
     var AUTHOR_KEY = 'pojie_feedback_author'; // 本地记住昵称
     var MAINTAINER_KEY = 'pojie_feedback_maintainer_key'; // 仅当前标签页会话有效
     var DRAFT_KEY = 'pojie_feedback_draft';   // 新建反馈草稿
+    var MINE_KEY = 'pojie_feedback_mine';     // 当前浏览器提交过的反馈编号
 
     function loadLiked() { try { return JSON.parse(localStorage.getItem(LIKE_KEY) || '[]'); } catch (e) { return []; } }
     function saveLiked(a) { try { localStorage.setItem(LIKE_KEY, JSON.stringify(a)); } catch (e) {} }
+    function loadMine() { try { return JSON.parse(localStorage.getItem(MINE_KEY) || '[]'); } catch (e) { return []; } }
+    function saveMine(a) { try { localStorage.setItem(MINE_KEY, JSON.stringify(a)); } catch (e) {} }
+    function isMine(id) { return loadMine().indexOf(id) !== -1; }
+    function recordMine(id) {
+      var mine = loadMine();
+      if (mine.indexOf(id) === -1) { mine.push(id); saveMine(mine); }
+    }
     function loadAuthor() { try { return localStorage.getItem(AUTHOR_KEY) || ''; } catch (e) { return ''; } }
     function saveAuthor(v) { try { localStorage.setItem(AUTHOR_KEY, v); } catch (e) {} }
     function loadMaintainerKey() { try { return sessionStorage.getItem(MAINTAINER_KEY) || ''; } catch (e) { return ''; } }
@@ -2300,6 +2790,7 @@
         featured: labels.indexOf('精选') !== -1,
         author: d.author || (issue.user && issue.user.login) || '热心群众',
         createdAt: new Date(issue.created_at).getTime(),
+        updatedAt: new Date(issue.updated_at || issue.created_at).getTime(),
         comments: issue.comments || 0,
         likes: (issue.reactions && issue.reactions['+1']) || 0,
         replied: issue.state === 'closed' && issue.state_reason === 'completed',
@@ -2320,6 +2811,7 @@
         list = [];
       }
       loaded = true;
+      visibleCount = PAGE_SIZE;
       render();
       maybeOpenFromUrl();
     }
@@ -2330,8 +2822,18 @@
       var m = /[?&]fb=(\d+)/.exec(location.search || '');
       if (m) id = parseInt(m[1], 10);
       if (!id) { m = /^#fb-(\d+)$/.exec(location.hash || ''); if (m) id = parseInt(m[1], 10); }
-      if (!id || !findItem(id)) return;
-      openDetail(id);
+      if (!id) return;
+      if (!findItem(id)) {
+        // 深链指向的反馈可能被当前筛选隐藏，先清除筛选再打开
+        state.filter = 'all';
+        state.status = 'all';
+        state.project = 'all';
+        state.query = '';
+        state.mine = false;
+        visibleCount = PAGE_SIZE;
+        render();
+      }
+      if (findItem(id)) openDetail(id);
     }
 
     function timeAgo(ts) {
@@ -2352,9 +2854,64 @@
       });
     }
 
-    var state = { filter: 'all', sort: 'newest', status: 'all', project: 'all', query: '' };
+    var PAGE_SIZE = 20;
+    var state = { filter: 'all', sort: 'newest', status: 'all', project: 'all', query: '', mine: false };
+    var visibleCount = PAGE_SIZE;
     var list = [], liked = loadLiked();
     var loaded = false, loadError = null;
+
+    // 从 URL 读取筛选条件，便于分享当前视图
+    (function readStateFromUrl() {
+      try {
+        var params = new URLSearchParams(location.search);
+        var type = params.get('fbType');
+        if (type === '问题' || type === '建议' || type === 'all') state.filter = type;
+        var status = params.get('fbStatus');
+        if (['open', 'processing', 'completed', 'not_planned', 'all'].indexOf(status) !== -1) state.status = status;
+        var project = params.get('fbProject');
+        if (project) state.project = project;
+        var sort = params.get('fbSort');
+        if (['newest', 'updated', 'oldest', 'likes'].indexOf(sort) !== -1) state.sort = sort;
+        var query = params.get('fbQ');
+        if (query) state.query = query.toLowerCase();
+        state.mine = params.get('fbMine') === '1';
+      } catch (e) {}
+    })();
+
+    function resetPage() { visibleCount = PAGE_SIZE; }
+
+    // 把当前筛选条件写回地址栏（不新增历史记录），方便复制分享
+    var urlSyncTimer = null;
+    function writeUrl() {
+      try {
+        var params = new URLSearchParams(location.search);
+        function put(key, value, fallback) {
+          if (value && value !== fallback) params.set(key, value);
+          else params.delete(key);
+        }
+        put('fbType', state.filter, 'all');
+        put('fbStatus', state.status, 'all');
+        put('fbProject', state.project, 'all');
+        put('fbSort', state.sort, 'newest');
+        put('fbQ', state.query, '');
+        put('fbMine', state.mine ? '1' : '', '');
+        if (!currentDetailId) params.delete('fb');
+        var qs = params.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+      } catch (e) {}
+    }
+    function syncUrl() {
+      clearTimeout(urlSyncTimer);
+      urlSyncTimer = setTimeout(writeUrl, 120);
+    }
+    function setDetailUrl(id) {
+      try {
+        var params = new URLSearchParams(location.search);
+        if (id) params.set('fb', id); else params.delete('fb');
+        var qs = params.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+      } catch (e) {}
+    }
 
     var listEl = document.getElementById('fb-list');
     var statsEl = document.getElementById('fb-stats');
@@ -2368,6 +2925,7 @@
     var searchEl = document.getElementById('fb-search');
     var statusFilterEl = document.getElementById('fb-status-filter');
     var projectFilterEl = document.getElementById('fb-project-filter');
+    var mineBtn = document.getElementById('fb-mine');
     var exportBtn = document.getElementById('fb-export');
     var batchToggle = document.getElementById('fb-batch-toggle');
     var batchBar = document.getElementById('fb-batch-bar');
@@ -2467,6 +3025,10 @@
     function getVisibleItems(skipStatus) {
       var items = list.slice();
       if (state.filter !== 'all') items = items.filter(function (it) { return it.type === state.filter; });
+      if (state.mine) {
+        var mine = loadMine();
+        items = items.filter(function (it) { return mine.indexOf(it.id) !== -1; });
+      }
       if (!skipStatus && state.status !== 'all') items = items.filter(function (it) { return it.progress === state.status; });
       if (state.project !== 'all') items = items.filter(function (it) { return it.project === state.project; });
       if (state.query) {
@@ -2476,6 +3038,7 @@
         });
       }
       if (state.sort === 'newest') items.sort(function (a, b) { return b.createdAt - a.createdAt; });
+      else if (state.sort === 'updated') items.sort(function (a, b) { return (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt) || b.createdAt - a.createdAt; });
       else if (state.sort === 'oldest') items.sort(function (a, b) { return a.createdAt - b.createdAt; });
       else if (state.sort === 'likes') items.sort(function (a, b) { return b.likes - a.likes || b.createdAt - a.createdAt; });
       // 置顶反馈始终排在前面（现代排序稳定，保留其余相对顺序）
@@ -2503,6 +3066,20 @@
       updateBatchBar();
     }
 
+    function syncToolbarUI() {
+      if (tabsEl) Array.prototype.forEach.call(tabsEl.querySelectorAll('.fb-tab'), function (b) {
+        b.classList.toggle('is-active', b.getAttribute('data-filter') === state.filter);
+      });
+      if (sortEl) sortEl.value = state.sort;
+      if (statusFilterEl) statusFilterEl.value = state.status;
+      if (projectFilterEl) projectFilterEl.value = state.project;
+      if (searchEl && document.activeElement !== searchEl) searchEl.value = state.query;
+      if (mineBtn) {
+        mineBtn.setAttribute('aria-pressed', state.mine ? 'true' : 'false');
+        mineBtn.classList.toggle('is-active', state.mine);
+      }
+    }
+
     function render() {
       if (projectFilterEl) {
         var projects = [];
@@ -2516,6 +3093,7 @@
         }).join('');
         projectFilterEl.value = state.project;
       }
+      syncToolbarUI();
 
       var items = getVisibleItems(false);
       var countItems = getVisibleItems(true);
@@ -2523,14 +3101,20 @@
       function statusCount(status) {
         return countItems.filter(function (it) { return it.progress === status; }).length;
       }
+      function statusStat(status, label) {
+        var active = state.status === status;
+        return '<button type="button" class="fb-stat' + (active ? ' is-active' : '') + '" data-stat-status="' + status + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+          '<b>' + statusCount(status) + '</b> ' + label + '</button>';
+      }
       statsEl.innerHTML =
-        '<span><b>' + statusCount('open') + '</b> 待处理</span>' +
-        '<span><b>' + statusCount('processing') + '</b> 处理中</span>' +
-        '<span><b>' + statusCount('completed') + '</b> 已完成</span>' +
-        '<span><b>' + statusCount('not_planned') + '</b> 不予处理</span>' +
+        statusStat('open', '待处理') +
+        statusStat('processing', '处理中') +
+        statusStat('completed', '已完成') +
+        statusStat('not_planned', '不予处理') +
         '<span><b>' + items.length + '</b> / ' + list.length + ' 条结果</span>';
       renderDashboard();
       updateBatchBar();
+      syncUrl();
 
       if (!items.length) {
         var tip = '暂无相关反馈，点击右上角「新建反馈」来说点什么吧。';
@@ -2539,9 +3123,12 @@
         listEl.innerHTML = '<li class="fb-empty">' + esc(tip) + '</li>';
         return;
       }
-      listEl.innerHTML = items.map(function (it) {
+      if (visibleCount < PAGE_SIZE) visibleCount = PAGE_SIZE;
+      var shown = items.slice(0, visibleCount);
+      listEl.innerHTML = shown.map(function (it) {
         var isLiked = liked.indexOf(it.id) !== -1;
         var picked = selectedIds.indexOf(it.id) !== -1;
+        var updatedLater = it.updatedAt && it.updatedAt - it.createdAt > 60000;
         return '<li class="fb-item" data-id="' + it.id + '">' +
           (maintainerVerified && batchMode ? '<label class="fb-pick" title="选择此反馈"><input type="checkbox" data-pick="' + it.id + '" aria-label="选择反馈 #' + it.id + '"' + (picked ? ' checked' : '') + '></label>' : '') +
           '<span class="fb-dot ' + (it.progress === 'open' || it.progress === 'processing' ? it.progress : (it.progress === 'not_planned' ? 'not_planned' : 'closed')) + '" aria-hidden="true"></span>' +
@@ -2552,9 +3139,11 @@
               '<span class="fb-title-text">' + esc(it.title) + '</span>' +
               '<span class="fb-tag ' + it.type + '">' + it.type + '</span>' +
               '<span class="fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span>' +
+              (isMine(it.id) ? '<span class="fb-mine-badge">我的</span>' : '') +
               (it.replied ? '<span class="fb-replied">维护者已修复</span>' : '') +
             '</div>' +
             '<div class="fb-meta">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' 提交于 ' + timeAgo(it.createdAt) +
+              (updatedLater ? '<span class="fb-updated"> · 更新于 ' + timeAgo(it.updatedAt) + '</span>' : '') +
               (it.attachments && it.attachments.length ? '<span class="fb-attach-mark">📎 ' + it.attachments.length + '</span>' : '') + '</div>' +
           '</div>' +
           '<div class="fb-side">' +
@@ -2567,7 +3156,10 @@
             '</button>' +
           '</div>' +
         '</li>';
-      }).join('');
+      }).join('') +
+        (items.length > shown.length
+          ? '<li class="fb-more"><button type="button" class="fb-more-btn" id="fb-more-btn">加载更多（剩余 ' + (items.length - shown.length) + ' 条）</button></li>'
+          : '');
     }
 
     // 类型筛选
@@ -2575,26 +3167,36 @@
       var btn = e.target.closest('.fb-tab');
       if (!btn) return;
       state.filter = btn.getAttribute('data-filter');
-      Array.prototype.forEach.call(tabsEl.querySelectorAll('.fb-tab'), function (b) {
-        b.classList.toggle('is-active', b === btn);
-      });
+      resetPage();
       render();
     });
-    if (sortEl) sortEl.addEventListener('change', function () { state.sort = sortEl.value; render(); });
+    if (sortEl) sortEl.addEventListener('change', function () { state.sort = sortEl.value; resetPage(); render(); });
     if (statsToggle) statsToggle.addEventListener('click', function () {
       dashboard.hidden = !dashboard.hidden;
       statsToggle.setAttribute('aria-expanded', dashboard.hidden ? 'false' : 'true');
       renderDashboard();
     });
     if (searchEl) searchEl.addEventListener('input', function () {
-      state.query = searchEl.value.trim().toLowerCase(); render();
+      state.query = searchEl.value.trim().toLowerCase();
+      resetPage();
+      render();
     });
-    if (statusFilterEl) statusFilterEl.addEventListener('change', function () { state.status = statusFilterEl.value; render(); });
-    if (projectFilterEl) projectFilterEl.addEventListener('change', function () { state.project = projectFilterEl.value; render(); });
+    if (statusFilterEl) statusFilterEl.addEventListener('change', function () { state.status = statusFilterEl.value; resetPage(); render(); });
+    if (projectFilterEl) projectFilterEl.addEventListener('change', function () { state.project = projectFilterEl.value; resetPage(); render(); });
+    if (mineBtn) mineBtn.addEventListener('click', function () { state.mine = !state.mine; resetPage(); render(); });
+    if (statsEl) statsEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-stat-status]');
+      if (!btn) return;
+      var status = btn.getAttribute('data-stat-status');
+      state.status = state.status === status ? 'all' : status;
+      resetPage();
+      render();
+    });
 
     // 点赞（GitHub +1 reaction，共享计数） / 查看详情（事件委托）
     if (listEl) listEl.addEventListener('click', async function (e) {
       if (e.target.closest('.fb-pick')) return; // 批量勾选不打开详情
+      if (e.target.closest('#fb-more-btn')) { visibleCount += PAGE_SIZE; render(); return; }
       var likeBtn = e.target.closest('.fb-like');
       if (likeBtn) {
         var id = parseInt(likeBtn.getAttribute('data-like'), 10);
@@ -2668,7 +3270,13 @@
     });
 
     function trackingUrl(id) {
-      return location.origin + location.pathname + '?fb=' + id;
+      try {
+        var params = new URLSearchParams(location.search);
+        params.set('fb', id);
+        return location.origin + location.pathname + '?' + params.toString() + location.hash;
+      } catch (e) {
+        return location.origin + location.pathname + '?fb=' + id;
+      }
     }
 
     function csvCell(value) {
@@ -2889,8 +3497,10 @@
         (it.pinned ? '<span class="fb-flag fb-flag-pin">置顶</span>' : '') +
         (it.featured ? '<span class="fb-flag fb-flag-feature">精选</span>' : '') +
         esc(it.title) + '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span>' +
-        '<span class="fb-detail-tag fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span></h4>';
-      html += '<p style="color:var(--ink-faint)">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' · 提交于 ' + timeAgo(it.createdAt) + '</p>';
+        '<span class="fb-detail-tag fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span>' +
+        (isMine(it.id) ? '<span class="fb-detail-tag fb-mine-badge">我的</span>' : '') + '</h4>';
+      html += '<p style="color:var(--ink-faint)">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' · 提交于 ' + timeAgo(it.createdAt) +
+        (it.updatedAt && it.updatedAt - it.createdAt > 60000 ? ' · 更新于 ' + timeAgo(it.updatedAt) : '') + '</p>';
       if (it.project) html += '<h4>使用项目</h4><p>' + esc(it.project) + '</p>';
       if (it.type === '问题') {
         if (it.steps) html += '<h4>复现步骤</h4><p>' + esc(it.steps) + '</p>';
@@ -2916,6 +3526,7 @@
       html += '<div id="fb-detail-timeline"></div>';
       html += '<div id="fb-detail-replies"></div>';
       detailBody.innerHTML = html;
+      setDetailUrl(id);
       detail.hidden = false;
       renderMaintainerTools();
       loadTimeline(id, seq);
@@ -3119,7 +3730,11 @@
       if (e.target.hasAttribute('data-close-lightbox')) closeLightbox();
     });
 
-    function closeDetail() { if (detail) detail.hidden = true; }
+    function closeDetail() {
+      if (detail) detail.hidden = true;
+      currentDetailId = 0;
+      setDetailUrl(0);
+    }
 
     if (copyLinkBtn) copyLinkBtn.addEventListener('click', function () {
       if (!currentDetailId) return;
@@ -3252,16 +3867,12 @@
         });
         saveAuthor(author);
         clearDraft();
+        recordMine(issue.number);
         list.unshift(issueToItem(issue)); // 乐观插入，提交后立即可见
         closeModal();
-        state.filter = 'all'; state.sort = 'newest'; state.status = 'all'; state.project = 'all'; state.query = '';
-        if (sortEl) sortEl.value = 'newest';
-        if (searchEl) searchEl.value = '';
-        if (statusFilterEl) statusFilterEl.value = 'all';
-        if (projectFilterEl) projectFilterEl.value = 'all';
-        if (tabsEl) Array.prototype.forEach.call(tabsEl.querySelectorAll('.fb-tab'), function (b) {
-          b.classList.toggle('is-active', b.getAttribute('data-filter') === 'all');
-        });
+        state.filter = 'all'; state.sort = 'newest'; state.status = 'all';
+        state.project = 'all'; state.query = ''; state.mine = false;
+        resetPage();
         render();
         // GitHub 标签过滤索引有几秒延迟，3 秒后后台刷新同步最新数据
         setTimeout(loadList, 3000);
@@ -3271,6 +3882,13 @@
         if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldBtnText; }
       }
     });
+
+    // 供全站命令面板调用的轻量接口
+    window.PJXC_FEEDBACK = {
+      getItems: function () { return list.slice(); },
+      openDetail: openDetail,
+      openComposer: openModal
+    };
 
     window.addEventListener('hashchange', maybeOpenFromUrl);
     if (maintainerKey) verifyMaintainer(maintainerKey, true);
