@@ -1715,6 +1715,9 @@
     .fb-mine-toggle[aria-pressed="true"] {
       background: var(--accent); border-color: var(--accent); color: #fff;
     }
+    .fb-mine-toggle[aria-disabled="true"] {
+      opacity: .55; cursor: not-allowed;
+    }
     .fb-more {
       display: flex; justify-content: center; padding: 12px 20px;
       border-top: 1px solid var(--line);
@@ -2079,7 +2082,7 @@
                 <option value="oldest">最早提交</option>
                 <option value="likes">最多点赞</option>
               </select>
-              <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle fb-mine-toggle" id="fb-mine" aria-pressed="false" title="仅显示当前浏览器提交过的反馈">只看我的</button>
+              <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle fb-mine-toggle" id="fb-mine" aria-pressed="false" aria-disabled="true" title="功能维护中，敬请期待">只看我的</button>
               <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle" id="fb-stats-toggle" aria-expanded="false" aria-controls="fb-dashboard">统计看板</button>
               <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle fb-export" id="fb-export" hidden>导出 CSV</button>
               <button type="button" class="fb-btn fb-btn-ghost fb-stats-toggle fb-batch-toggle" id="fb-batch-toggle" hidden aria-pressed="false">批量管理</button>
@@ -3110,7 +3113,7 @@
         if (['newest', 'updated', 'oldest', 'likes'].indexOf(sort) !== -1) state.sort = sort;
         var query = params.get('fbQ');
         if (query) state.query = query.toLowerCase();
-        state.mine = params.get('fbMine') === '1';
+        state.mine = false; // “只看我的”暂未开放，忽略旧链接中的 fbMine 参数
       } catch (e) {}
     })();
 
@@ -3446,7 +3449,10 @@
       if (!findItem(id)) { renderRecentOptions(); return; }
       openDetail(id);
     });
-    if (mineBtn) mineBtn.addEventListener('click', function () { state.mine = !state.mine; resetPage(); render(); });
+    if (mineBtn) mineBtn.addEventListener('click', function () {
+      if (typeof showToast === 'function') showToast('功能维护中');
+      else alert('功能维护中');
+    });
     if (statsEl) statsEl.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-stat-status]');
       if (!btn) return;
