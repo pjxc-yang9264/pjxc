@@ -1427,6 +1427,30 @@
     }
     .fb-field textarea:focus { border-color: var(--accent); }
     .fb-field textarea[readonly] { background: var(--tint); color: var(--ink-soft); cursor: default; }
+    /* 图形人机验证 */
+    .fb-captcha-row { display: flex; align-items: center; gap: 8px; }
+    .fb-captcha-canvas {
+      flex: 0 0 auto; width: 120px; height: 40px; border-radius: 8px;
+      border: 1px solid var(--line-strong); cursor: pointer; display: block;
+    }
+    .fb-captcha-canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .fb-captcha-input {
+      flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 9px 12px;
+      border-radius: 10px; border: 1px solid var(--line-strong); background: var(--paper);
+      color: var(--ink); font: inherit; font-size: 14px; outline: none;
+      transition: border-color .15s; letter-spacing: 2px; text-transform: uppercase;
+    }
+    .fb-captcha-input:focus { border-color: var(--accent); }
+    .fb-captcha-input.is-error { border-color: #d64949; }
+    .fb-captcha-refresh {
+      flex: 0 0 auto; appearance: none; border: 1px solid var(--line); background: var(--surface);
+      color: var(--ink-soft); padding: 8px 10px; border-radius: 10px; font: inherit; font-size: 12px;
+      cursor: pointer; white-space: nowrap; transition: all .15s var(--ease);
+    }
+    .fb-captcha-refresh:hover { color: var(--accent-deep); border-color: var(--accent); }
+    .fb-field > .fb-captcha-hint {
+      display: block; margin-top: 6px; margin-bottom: 0; font-size: 12px; color: var(--ink-faint);
+    }
     .fb-type-switch { display: flex; gap: 8px; margin-bottom: 14px; }
     .fb-type-switch button {
       flex: 1; appearance: none; border: 1px solid var(--line); background: var(--surface);
@@ -2898,6 +2922,16 @@
           <input type="text" id="fb-author" maxlength="16" placeholder="热心群众">
         </label>
 
+        <div class="fb-field">
+          <span>图形验证</span>
+          <div class="fb-captcha-row">
+            <canvas id="fb-captcha-canvas" class="fb-captcha-canvas" width="120" height="40" role="img" tabindex="0" aria-label="图形验证码，点击或按回车换一张" title="点击图片换一张"></canvas>
+            <input type="text" id="fb-captcha" class="fb-captcha-input" maxlength="6" placeholder="输入图中字符" aria-label="输入图形验证码" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button type="button" id="fb-captcha-refresh" class="fb-captcha-refresh" aria-label="换一张验证码" title="换一张">换一张</button>
+          </div>
+          <span class="fb-captcha-hint">看不清可点击图片或「换一张」刷新，输入时不区分大小写</span>
+        </div>
+
         <div class="fb-actions">
           <button type="button" class="fb-btn fb-btn-ghost" data-close>取消</button>
           <button type="submit" class="fb-btn fb-btn-primary">提交</button>
@@ -3207,6 +3241,11 @@
     var filePickEl = document.getElementById('fb-file-pick');
     var fileInput = document.getElementById('fb-files');
     var fileListEl = document.getElementById('fb-file-list');
+    // 图形人机验证
+    var captchaCanvas = document.getElementById('fb-captcha-canvas');
+    var captchaInput = document.getElementById('fb-captcha');
+    var captchaRefresh = document.getElementById('fb-captcha-refresh');
+    var captchaAnswer = '';
     var detail = document.getElementById('fb-detail');
     var detailBody = document.getElementById('fb-detail-body');
     var lightbox = document.getElementById('fb-lightbox');
@@ -3652,6 +3691,70 @@
       });
     }
 
+    // ===== 图形人机验证：Canvas 绘制 + 干扰，前端校验 =====
+    var CAPTCHA_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 去除易混淆的 0/O/1/I/l
+    function captchaRandomChar() {
+      return CAPTCHA_CHARS.charAt(Math.floor(Math.random() * CAPTCHA_CHARS.length));
+    }
+    function drawCaptcha() {
+      if (!captchaCanvas || !captchaCanvas.getContext) return;
+      var text = '';
+      for (var i = 0; i < 4; i++) text += captchaRandomChar();
+      captchaAnswer = text;
+      var dpr = (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) ? devicePixelRatio : 1;
+      var w = 120, h = 40;
+      captchaCanvas.width = w * dpr;
+      captchaCanvas.height = h * dpr;
+      captchaCanvas.style.width = w + 'px';
+      captchaCanvas.style.height = h + 'px';
+      var ctx = captchaCanvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // 背景
+      var bgs = ['#f3f6f2', '#eef3ee', '#f6f3ec', '#eef2f6'];
+      ctx.fillStyle = bgs[Math.floor(Math.random() * bgs.length)];
+      ctx.fillRect(0, 0, w, h);
+      // 干扰曲线
+      for (var l = 0; l < 4; l++) {
+        ctx.strokeStyle = 'rgba(90,120,100,' + (0.18 + Math.random() * 0.3) + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.random() * w, Math.random() * h);
+        ctx.quadraticCurveTo(Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h);
+        ctx.stroke();
+      }
+      // 噪点
+      for (var n = 0; n < 28; n++) {
+        ctx.fillStyle = 'rgba(70,95,80,' + (Math.random() * 0.25) + ')';
+        ctx.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5);
+      }
+      // 字符（随机颜色、字号、轻微旋转）
+      var colors = ['#2f6b4f', '#2b5f8a', '#9a4a3a', '#6b4a8a', '#3a6b6b'];
+      for (var j = 0; j < text.length; j++) {
+        ctx.save();
+        ctx.font = 'bold ' + (21 + Math.floor(Math.random() * 5)) + 'px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+        ctx.translate(13 + j * 26, 0);
+        ctx.rotate((Math.random() - 0.5) * 0.32);
+        ctx.fillText(text.charAt(j), 0, 28 + Math.random() * 4);
+        ctx.restore();
+      }
+      if (captchaInput) { captchaInput.value = ''; captchaInput.classList.remove('is-error'); }
+    }
+    function checkCaptcha() {
+      if (!captchaInput) return true;
+      var val = (captchaInput.value || '').trim().toUpperCase();
+      return !!val && val === captchaAnswer.toUpperCase();
+    }
+    function bindCaptcha() {
+      if (captchaRefresh) captchaRefresh.addEventListener('click', drawCaptcha);
+      if (captchaCanvas) {
+        captchaCanvas.addEventListener('click', drawCaptcha);
+        captchaCanvas.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drawCaptcha(); }
+        });
+      }
+    }
+
     function renderFileList() {
       if (!fileListEl) return;
       fileListEl.innerHTML = pendingFiles.map(function (f, i) {
@@ -3730,6 +3833,7 @@
       if (!restored) switchType('问题');
       if (envInput) envInput.value = detectEnv();
       if (authorInput && !authorInput.value) { var saved = loadAuthor(); if (saved) authorInput.value = saved; }
+      drawCaptcha();
       modal.hidden = false;
       setTimeout(function () { if (titleInput) titleInput.focus(); }, 30);
       if (restored && typeof showToast === 'function') showToast('已恢复上次未提交的草稿');
@@ -4159,6 +4263,15 @@
       e.preventDefault();
       var title = (titleInput.value || '').trim();
       if (!title) { if (titleInput) titleInput.focus(); return; }
+      // 图形人机验证：校验失败则拦截提交并刷新验证码
+      if (!checkCaptcha()) {
+        if (captchaInput) { captchaInput.classList.add('is-error'); captchaInput.value = ''; captchaInput.focus(); }
+        drawCaptcha();
+        if (captchaInput) captchaInput.classList.add('is-error');
+        if (typeof showToast === 'function') showToast('图形验证码不正确或未填写，请重新输入');
+        else if (typeof alert !== 'undefined') alert('图形验证码不正确或未填写，请重新输入');
+        return;
+      }
       var type = currentType;
       var author = (authorInput.value || '').trim() || '匿名用户';
       var submitBtn = form.querySelector('button[type="submit"]');
@@ -4213,6 +4326,7 @@
     };
 
     window.addEventListener('hashchange', maybeOpenFromUrl);
+    bindCaptcha();
     if (maintainerKey) verifyMaintainer(maintainerKey, true);
     loadList();
   })();
