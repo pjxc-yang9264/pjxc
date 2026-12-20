@@ -1529,6 +1529,9 @@
     }
     .fb-comment-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
     .fb-comment-tip { color: var(--ink-faint); font-size: 11px; }
+    .fb-comment-files { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+    .fb-file-sm { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-family: inherit; font-size: 12px; border-radius: 8px; background: transparent; }
+    .fb-reply .fb-image-preview { display: block; width: fit-content; margin-top: 8px; }
     .fb-maintainer { margin-top: 12px; }
     .fb-maintainer-form { display: flex; gap: 8px; margin-top: 10px; }
     .fb-maintainer-form[hidden], .fb-maintainer-tools[hidden], .fb-maintainer-entry[hidden] { display: none; }
@@ -2954,7 +2957,12 @@
           <option value="感谢反馈，该问题暂不纳入当前计划，后续如有调整会再同步。">暂不处理</option>
         </select>
         <input type="text" id="fb-comment-author" maxlength="40" placeholder="昵称（可选）" aria-label="评论昵称">
-        <textarea id="fb-comment-body" maxlength="4000" placeholder="补充信息或追问处理进展" required aria-label="评论内容"></textarea>
+        <textarea id="fb-comment-body" maxlength="4000" placeholder="补充信息或追问处理进展，可附带图片" aria-label="评论内容"></textarea>
+        <div class="fb-comment-files">
+          <button type="button" class="fb-file fb-file-sm" id="fb-comment-file-pick">添加图片（最多 3 张）</button>
+          <input type="file" id="fb-comment-files" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden>
+        </div>
+        <div class="fb-file-list" id="fb-comment-file-list"></div>
         <div class="fb-comment-actions">
           <span class="fb-comment-tip">请友善交流，不要提交密码等敏感信息</span>
           <button type="submit" class="fb-btn fb-btn-primary">发表评论</button>
@@ -3252,6 +3260,10 @@
     var commentForm = document.getElementById('fb-comment-form');
     var commentAuthor = document.getElementById('fb-comment-author');
     var commentBody = document.getElementById('fb-comment-body');
+    var commentFilePick = document.getElementById('fb-comment-file-pick');
+    var commentFileInput = document.getElementById('fb-comment-files');
+    var commentFileListEl = document.getElementById('fb-comment-file-list');
+    var pendingCommentFiles = [];
     var maintainerEntry = document.getElementById('fb-maintainer-entry');
     var maintainerForm = document.getElementById('fb-maintainer-form');
     var maintainerKeyInput = document.getElementById('fb-maintainer-key');
@@ -3888,7 +3900,11 @@
       var it = null;
       for (var i = 0; i < list.length; i++) { if (list[i].id === id) { it = list[i]; break; } }
       if (!it || !detail) return;
-      if (currentDetailId !== id && commentBody) commentBody.value = '';
+      if (currentDetailId !== id) {
+        if (commentBody) commentBody.value = '';
+        pendingCommentFiles = [];
+        renderCommentFileList();
+      }
       currentDetailId = id;
       recordRecent(id);
       if (commentAuthor && !commentAuthor.value) commentAuthor.value = loadAuthor();
@@ -4022,7 +4038,7 @@
           var parsed = parseComment(c);
           return '<div class="fb-reply"><div class="fb-reply-meta"><span class="fb-reply-role">' +
             (parsed.visitor ? '访客' : '维护者') + '</span>' + esc(parsed.author) + ' · ' +
-            timeAgo(new Date(c.created_at).getTime()) + '</div><p>' + esc(parsed.body) + '</p></div>';
+            timeAgo(new Date(c.created_at).getTime()) + '</div><p>' + renderCommentText(parsed.body) + '</p></div>';
         }).join('') : '<p>暂无评论，欢迎补充信息。</p>');
       } catch (e) {
         if (seq !== detailSeq) return;
@@ -4030,24 +4046,107 @@
       }
     }
 
+    var COMMENT_IMAGE_LIMIT = 3;
+    var COMMENT_IMAGE_TYPES = { 'image/jpeg': 1, 'image/png': 1, 'image/gif': 1, 'image/webp': 1 };
+    function renderCommentFileList() {
+      if (!commentFileListEl) return;
+      commentFileListEl.innerHTML = pendingCommentFiles.map(function (f, i) {
+        return '<span class="fb-file-chip"><span class="fb-file-name" title="' + esc(f.name) + '">' + esc(f.name) + '</span>' +
+          '<button type="button" data-comment-file-remove="' + i + '" aria-label="移除">×</button></span>';
+      }).join('');
+    }
+    function addCommentFiles(files) {
+      if (!files) return;
+      var room = COMMENT_IMAGE_LIMIT - pendingCommentFiles.length;
+      for (var i = 0; i < files.length; i++) {
+        var file = files[i];
+        if (!file || !file.name) continue;
+        if (room <= 0) {
+          if (typeof showToast === 'function') showToast('每条评论最多 ' + COMMENT_IMAGE_LIMIT + ' 张图片');
+          break;
+        }
+        if (!COMMENT_IMAGE_TYPES[file.type]) {
+          if (typeof showToast === 'function') showToast('仅支持 JPG / PNG / GIF / WEBP 图片');
+          continue;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          if (typeof showToast === 'function') showToast('图片「' + file.name + '」超过 10MB');
+          continue;
+        }
+        room--;
+        (function (f) {
+          var reader = new FileReader();
+          reader.onload = function () {
+            pendingCommentFiles.push({ name: f.name, type: f.type, dataUrl: reader.result });
+            renderCommentFileList();
+          };
+          reader.readAsDataURL(f);
+        })(file);
+      }
+    }
+    // 评论正文允许 Markdown 图片语法，渲染时转成可点开的图片预览
+    function renderCommentText(text) {
+      return esc(text).replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, function (m, alt, url) {
+        var label = alt || '图片';
+        return '<button type="button" class="fb-image-preview" data-lightbox-src="' + url + '" data-lightbox-caption="' + label + '">' +
+          '<img src="' + url + '" alt="' + label + '" loading="lazy"></button>';
+      });
+    }
+
+    if (commentFilePick) commentFilePick.addEventListener('click', function () {
+      if (commentFileInput) commentFileInput.click();
+    });
+    if (commentFileInput) commentFileInput.addEventListener('change', function () {
+      addCommentFiles(commentFileInput.files);
+      commentFileInput.value = '';
+    });
+    if (commentFileListEl) commentFileListEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-comment-file-remove]');
+      if (!btn) return;
+      var idx = parseInt(btn.getAttribute('data-comment-file-remove'), 10);
+      if (!isNaN(idx)) { pendingCommentFiles.splice(idx, 1); renderCommentFileList(); }
+    });
+
     if (commentForm) commentForm.addEventListener('submit', async function (e) {
       e.preventDefault();
       var body = (commentBody.value || '').trim();
-      if (!body || !currentDetailId) { if (commentBody) commentBody.focus(); return; }
+      if ((!body && !pendingCommentFiles.length) || !currentDetailId) {
+        if (commentBody && !pendingCommentFiles.length) commentBody.focus();
+        return;
+      }
       var submit = commentForm.querySelector('button[type="submit"]');
-      submit.disabled = true;
+      var oldText = submit ? submit.textContent : '';
+      if (submit) {
+        submit.disabled = true;
+        if (pendingCommentFiles.length) submit.textContent = '上传图片中…';
+      }
       try {
+        var marks = [];
+        for (var i = 0; i < pendingCommentFiles.length; i++) {
+          var f = pendingCommentFiles[i];
+          var uploaded;
+          try {
+            uploaded = await uploadAttachment(f);
+          } catch (upErr) {
+            throw new Error('图片「' + f.name + '」上传失败：' + upErr.message);
+          }
+          marks.push('![' + String(f.name || '图片').replace(/[\[\]\r\n]/g, '') + '](' + uploaded.url + ')');
+        }
+        var content = [body].concat(marks).filter(Boolean).join('\n\n');
+        if (content.length > 4000) throw new Error('内容过长，请减少图片或文字后重试');
         await api('POST', '/api/feedback/' + currentDetailId + '/comments', {
           author: maintainerVerified ? '维护者' : ((commentAuthor.value || '').trim() || '热心群众'),
-          body: body
+          body: content
         }, maintainerVerified ? maintainerKey : undefined);
         if (!maintainerVerified) saveAuthor((commentAuthor.value || '').trim());
         commentBody.value = '';
+        pendingCommentFiles = [];
+        renderCommentFileList();
         await loadReplies(currentDetailId, detailSeq);
       } catch (err) {
         alert('评论失败：' + err.message);
       } finally {
-        submit.disabled = false;
+        if (submit) { submit.disabled = false; submit.textContent = oldText; }
       }
     });
 
