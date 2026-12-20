@@ -226,7 +226,6 @@
       scroll-behavior: auto !important;
     }
     :root.compact-mode .fb-item { padding-top: 8px; padding-bottom: 8px; }
-    :root.compact-mode .fb-meta { display: none; }
 
     /* 外观设置浮层 */
     .appearance[hidden] { display: none; }
@@ -1352,6 +1351,7 @@
     }
     .fb-item:last-child { border-bottom: none; }
     .fb-item:hover { background: var(--tint); }
+    .fb-item:hover .fb-title-text { color: var(--accent-deep); }
     .fb-dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; }
     .fb-dot.open { background: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
     .fb-dot.processing { background: #d89a32; box-shadow: 0 0 0 3px rgba(216, 154, 50, .13); }
@@ -1369,7 +1369,6 @@
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     }
     .fb-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .fb-meta { margin-top: 5px; font-size: 12px; color: var(--ink-faint); }
     .fb-tag {
       display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px;
       font-weight: 500; line-height: 1.6; flex: 0 0 auto;
@@ -1473,7 +1472,6 @@
     .fb-file-chip .fb-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .fb-file-chip button { border: none; background: none; cursor: pointer; color: var(--ink-faint); padding: 0 0 0 2px; font: inherit; line-height: 1; }
     .fb-file-chip button:hover { color: #d64949; }
-    .fb-attach-mark { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-faint); font-size: 12px; margin-left: 4px; }
     .fb-item { cursor: pointer; }
     .fb-detail-body { font-size: 13px; color: var(--ink-soft); line-height: 1.7; max-height: 60vh; overflow-y: auto; }
     .fb-detail-body h4 { margin: 14px 0 4px; font-size: 13px; color: var(--ink); font-weight: 600; }
@@ -1758,7 +1756,6 @@
     .fb-stats button.fb-stat:hover { color: var(--accent-deep); }
     .fb-stats button.fb-stat.is-active { color: var(--accent-deep); }
     .fb-stats button.fb-stat.is-active b { color: var(--accent-deep); }
-    .fb-updated { color: var(--ink-faint); }
   </style>
 </head>
 <body>
@@ -3426,7 +3423,6 @@
       listEl.innerHTML = shown.map(function (it) {
         var isLiked = liked.indexOf(it.id) !== -1;
         var picked = selectedIds.indexOf(it.id) !== -1;
-        var updatedLater = it.updatedAt && it.updatedAt - it.createdAt > 60000;
         return '<li class="fb-item" data-id="' + it.id + '">' +
           (maintainerVerified && batchMode ? '<label class="fb-pick" title="选择此反馈"><input type="checkbox" data-pick="' + it.id + '" aria-label="选择反馈 #' + it.id + '"' + (picked ? ' checked' : '') + '></label>' : '') +
           '<span class="fb-dot ' + (it.progress === 'open' || it.progress === 'processing' ? it.progress : (it.progress === 'not_planned' ? 'not_planned' : 'closed')) + '" aria-hidden="true"></span>' +
@@ -3434,15 +3430,12 @@
             '<div class="fb-title">' +
               (it.pinned ? '<span class="fb-flag fb-flag-pin">置顶</span>' : '') +
               (it.featured ? '<span class="fb-flag fb-flag-feature">精选</span>' : '') +
-              '<span class="fb-title-text">' + esc(it.title) + '</span>' +
+              '<span class="fb-title-text" title="' + esc(it.title) + '">' + esc(it.title) + '</span>' +
               '<span class="fb-tag ' + it.type + '">' + it.type + '</span>' +
               '<span class="fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span>' +
               (isMine(it.id) ? '<span class="fb-mine-badge">我的</span>' : '') +
               (it.replied ? '<span class="fb-replied">维护者已修复</span>' : '') +
             '</div>' +
-            '<div class="fb-meta">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' 提交于 ' + timeAgo(it.createdAt) +
-              (updatedLater ? '<span class="fb-updated"> · 更新于 ' + timeAgo(it.updatedAt) + '</span>' : '') +
-              (it.attachments && it.attachments.length ? '<span class="fb-attach-mark">📎 ' + it.attachments.length + '</span>' : '') + '</div>' +
           '</div>' +
           '<div class="fb-side">' +
             '<span class="fb-comments" title="评论">' +
