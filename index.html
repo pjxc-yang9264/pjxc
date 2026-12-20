@@ -1375,6 +1375,15 @@
     }
     .fb-tag.\问题 { background: rgba(214, 73, 73, .13); color: #d64949; }
     .fb-tag.\建议 { background: rgba(73, 130, 214, .13); color: #4982d6; }
+    .fb-cat {
+      display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px;
+      font-weight: 500; line-height: 1.6; flex: 0 0 auto;
+    }
+    .fb-cat.is-feature { background: rgba(47, 125, 79, .12); color: var(--accent-deep); }
+    .fb-cat.is-bug { background: rgba(214, 73, 73, .13); color: #d64949; }
+    .fb-cat.is-ux { background: rgba(73, 130, 214, .13); color: #4982d6; }
+    .fb-cat.is-perf { background: rgba(216, 154, 50, .15); color: #a56b0b; }
+    .fb-cat.is-other { background: var(--paper); color: var(--ink-faint); border: 1px solid var(--line); }
     .fb-replied {
       display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px;
       background: var(--tint); color: var(--accent-deep); flex: 0 0 auto;
@@ -1410,6 +1419,12 @@
       font: inherit; font-size: 14px; outline: none; transition: border-color .15s;
     }
     .fb-field input[type="text"]:focus { border-color: var(--accent); }
+    .fb-field select {
+      width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 10px;
+      border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink);
+      font: inherit; font-size: 14px; outline: none; transition: border-color .15s;
+    }
+    .fb-field select:focus { border-color: var(--accent); }
     .fb-field fieldset { border: none; padding: 0; margin: 0 0 14px; }
     .fb-radio { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px; font-size: 14px; color: var(--ink); cursor: pointer; }
     .fb-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
@@ -2096,6 +2111,15 @@
               </select>
               <select class="fb-sort" id="fb-project-filter" aria-label="使用项目筛选">
                 <option value="all">全部项目</option>
+              </select>
+              <select class="fb-sort" id="fb-category-filter" aria-label="问题分类筛选">
+                <option value="all">全部分类</option>
+                <option value="功能类">功能类</option>
+                <option value="漏洞类">漏洞类</option>
+                <option value="体验类">体验类</option>
+                <option value="性能类">性能类</option>
+                <option value="其他">其他</option>
+                <option value="none">未分类</option>
               </select>
               <select class="fb-sort fb-recent" id="fb-recent" aria-label="最近查看的反馈" hidden>
                 <option value="">最近查看</option>
@@ -2868,6 +2892,17 @@
         </label>
 
         <label class="fb-field">
+          <span>问题分类</span>
+          <select id="fb-category">
+            <option value="功能类">功能类</option>
+            <option value="漏洞类">漏洞类</option>
+            <option value="体验类">体验类</option>
+            <option value="性能类">性能类</option>
+            <option value="其他">其他</option>
+          </select>
+        </label>
+
+        <label class="fb-field">
           <span>使用项目</span>
           <input type="text" id="fb-project" maxlength="40" placeholder="例如：官方网站、XX项目">
         </label>
@@ -3049,13 +3084,25 @@
       if (!m) return {};
       try { return JSON.parse(m[1]); } catch (e) { return {}; }
     }
+    // 分类标签：提交时写入标题前缀（如 [漏洞类]），展示时解析还原
+    var CATEGORIES = ['功能类', '漏洞类', '体验类', '性能类', '其他'];
+    var CATEGORY_CLASS = { '功能类': 'is-feature', '漏洞类': 'is-bug', '体验类': 'is-ux', '性能类': 'is-perf', '其他': 'is-other' };
+    function parseCategory(title) {
+      var m = /^\[([^\]]{1,8})\]\s*/.exec(title || '');
+      if (m && CATEGORIES.indexOf(m[1]) !== -1) {
+        return { category: m[1], title: String(title).slice(m[0].length) };
+      }
+      return { category: '', title: title || '' };
+    }
     function issueToItem(issue) {
       var d = extractData(issue.body);
       var labels = (issue.labels || []).map(function (l) { return l.name; });
       var type = labels.indexOf('建议') !== -1 ? '建议' : '问题';
+      var parsedTitle = parseCategory(issue.title);
       return {
         id: issue.number,
-        title: issue.title,
+        title: parsedTitle.title,
+        category: parsedTitle.category,
         type: type,
         status: issue.state, // open / closed
         progress: issue.state === 'open'
@@ -3106,6 +3153,7 @@
         state.filter = 'all';
         state.status = 'all';
         state.project = 'all';
+        state.category = 'all';
         state.query = '';
         state.mine = false;
         visibleCount = PAGE_SIZE;
@@ -3133,7 +3181,7 @@
     }
 
     var PAGE_SIZE = 20;
-    var state = { filter: 'all', sort: 'newest', status: 'all', project: 'all', query: '', mine: false };
+    var state = { filter: 'all', sort: 'newest', status: 'all', project: 'all', category: 'all', query: '', mine: false };
     var visibleCount = PAGE_SIZE;
     var list = [], liked = loadLiked();
     var loaded = false, loadError = null;
@@ -3148,6 +3196,8 @@
         if (['open', 'processing', 'completed', 'not_planned', 'all'].indexOf(status) !== -1) state.status = status;
         var project = params.get('fbProject');
         if (project) state.project = project;
+        var category = params.get('fbCategory');
+        if (category === 'all' || category === 'none' || CATEGORIES.indexOf(category) !== -1) state.category = category;
         var sort = params.get('fbSort');
         if (['newest', 'updated', 'oldest', 'likes'].indexOf(sort) !== -1) state.sort = sort;
         var query = params.get('fbQ');
@@ -3188,6 +3238,7 @@
         put('fbType', state.filter, 'all');
         put('fbStatus', state.status, 'all');
         put('fbProject', state.project, 'all');
+        put('fbCategory', state.category, 'all');
         put('fbSort', state.sort, 'newest');
         put('fbQ', state.query, '');
         put('fbMine', state.mine ? '1' : '', '');
@@ -3221,6 +3272,7 @@
     var searchEl = document.getElementById('fb-search');
     var statusFilterEl = document.getElementById('fb-status-filter');
     var projectFilterEl = document.getElementById('fb-project-filter');
+    var categoryFilterEl = document.getElementById('fb-category-filter');
     var mineBtn = document.getElementById('fb-mine');
     var recentEl = document.getElementById('fb-recent');
     var exportBtn = document.getElementById('fb-export');
@@ -3234,6 +3286,7 @@
     var modal = document.getElementById('fb-modal');
     var form = document.getElementById('fb-form');
     var titleInput = document.getElementById('fb-title');
+    var categoryInput = document.getElementById('fb-category');
     var authorInput = document.getElementById('fb-author');
     var typeSwitch = document.getElementById('fb-type-switch');
     var projectInput = document.getElementById('fb-project');
@@ -3338,9 +3391,14 @@
       }
       if (!skipStatus && state.status !== 'all') items = items.filter(function (it) { return it.progress === state.status; });
       if (state.project !== 'all') items = items.filter(function (it) { return it.project === state.project; });
+      if (state.category !== 'all') {
+        items = items.filter(function (it) {
+          return state.category === 'none' ? !it.category : it.category === state.category;
+        });
+      }
       if (state.query) {
         items = items.filter(function (it) {
-          return [it.title, it.author, it.project, it.steps, it.expected, it.actual,
+          return [it.title, it.category, it.author, it.project, it.steps, it.expected, it.actual,
             it.suggestion, it.reason].join(' ').toLowerCase().indexOf(state.query) !== -1;
         });
       }
@@ -3380,6 +3438,7 @@
       if (sortEl) sortEl.value = state.sort;
       if (statusFilterEl) statusFilterEl.value = state.status;
       if (projectFilterEl) projectFilterEl.value = state.project;
+      if (categoryFilterEl) categoryFilterEl.value = state.category;
       if (searchEl && document.activeElement !== searchEl) searchEl.value = state.query;
       if (mineBtn) {
         mineBtn.setAttribute('aria-pressed', state.mine ? 'true' : 'false');
@@ -3443,6 +3502,7 @@
               (it.pinned ? '<span class="fb-flag fb-flag-pin">置顶</span>' : '') +
               (it.featured ? '<span class="fb-flag fb-flag-feature">精选</span>' : '') +
               '<span class="fb-title-text" title="' + esc(it.title) + '">' + esc(it.title) + '</span>' +
+              (it.category ? '<span class="fb-cat ' + (CATEGORY_CLASS[it.category] || 'is-other') + '">' + esc(it.category) + '</span>' : '') +
               '<span class="fb-tag ' + it.type + '">' + it.type + '</span>' +
               '<span class="fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span>' +
               (isMine(it.id) ? '<span class="fb-mine-badge">我的</span>' : '') +
@@ -3486,6 +3546,7 @@
     });
     if (statusFilterEl) statusFilterEl.addEventListener('change', function () { state.status = statusFilterEl.value; resetPage(); render(); });
     if (projectFilterEl) projectFilterEl.addEventListener('change', function () { state.project = projectFilterEl.value; resetPage(); render(); });
+    if (categoryFilterEl) categoryFilterEl.addEventListener('change', function () { state.category = categoryFilterEl.value; resetPage(); render(); });
     if (recentEl) recentEl.addEventListener('change', function () {
       var id = parseInt(recentEl.value, 10);
       if (!id) return;
@@ -3597,6 +3658,7 @@
       lines.push('## #' + it.id + ' ' + it.title);
       lines.push('');
       lines.push('- 类型：' + it.type);
+      if (it.category) lines.push('- 分类：' + it.category);
       lines.push('- 状态：' + (STATUS_LABELS[it.progress] || it.progress));
       if (it.project) lines.push('- 使用项目：' + it.project);
       lines.push('- 提交者：' + (it.author || '匿名用户'));
@@ -3630,10 +3692,10 @@
     }
 
     function buildCsv(items) {
-      var header = ['编号', '标题', '类型', '状态', '项目', '提交者', '提交时间', '点赞', '评论', '追踪链接'];
+      var header = ['编号', '标题', '分类', '类型', '状态', '项目', '提交者', '提交时间', '点赞', '评论', '追踪链接'];
       var rows = items.map(function (it) {
         return [
-          it.id, it.title, it.type, STATUS_LABELS[it.progress] || it.progress,
+          it.id, it.title, it.category || '未分类', it.type, STATUS_LABELS[it.progress] || it.progress,
           it.project, it.author, new Date(it.createdAt).toLocaleString('zh-CN'),
           it.likes, it.comments, trackingUrl(it.id)
         ].map(csvCell).join(',');
@@ -3789,6 +3851,7 @@
       });
       var freqEl = form.querySelector('input[name="fb-freq"]:checked');
       draft.frequency = freqEl ? freqEl.value : '每次';
+      if (categoryInput) draft.category = categoryInput.value;
       try {
         if (hasContent) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
         else localStorage.removeItem(DRAFT_KEY);
@@ -3809,6 +3872,7 @@
         var radio = form.querySelector('input[name="fb-freq"][value="' + draft.frequency + '"]');
         if (radio) radio.checked = true;
       }
+      if (categoryInput && CATEGORIES.indexOf(draft.category) !== -1) categoryInput.value = draft.category;
       return true;
     }
 
@@ -3912,7 +3976,8 @@
       var html = '<h4>' +
         (it.pinned ? '<span class="fb-flag fb-flag-pin">置顶</span>' : '') +
         (it.featured ? '<span class="fb-flag fb-flag-feature">精选</span>' : '') +
-        esc(it.title) + '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span>' +
+        esc(it.title) + (it.category ? '<span class="fb-detail-tag fb-cat ' + (CATEGORY_CLASS[it.category] || 'is-other') + '">' + esc(it.category) + '</span>' : '') +
+        '<span class="fb-detail-tag ' + it.type + '">' + it.type + '</span>' +
         '<span class="fb-detail-tag fb-status-label ' + it.progress + '">' + STATUS_LABELS[it.progress] + '</span>' +
         (isMine(it.id) ? '<span class="fb-detail-tag fb-mine-badge">我的</span>' : '') + '</h4>';
       html += '<p style="color:var(--ink-faint)">#' + it.id + ' · ' + esc(it.author || '匿名用户') + ' · 提交于 ' + timeAgo(it.createdAt) +
@@ -4389,8 +4454,9 @@
           data.reason = (reasonInput.value || '').trim();
         }
         // 3. 通过代理创建反馈，标签与正文由服务端统一生成
+        var category = categoryInput ? categoryInput.value : '';
         var issue = await api('POST', '/api/feedback', {
-          title: title, type: type, data: data
+          title: category ? '[' + category + '] ' + title : title, type: type, data: data
         });
         saveAuthor(author);
         clearDraft();
@@ -4398,7 +4464,7 @@
         list.unshift(issueToItem(issue)); // 乐观插入，提交后立即可见
         closeModal();
         state.filter = 'all'; state.sort = 'newest'; state.status = 'all';
-        state.project = 'all'; state.query = ''; state.mine = false;
+        state.project = 'all'; state.category = 'all'; state.query = ''; state.mine = false;
         resetPage();
         render();
         // GitHub 标签过滤索引有几秒延迟，3 秒后后台刷新同步最新数据
